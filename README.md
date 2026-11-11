@@ -97,6 +97,11 @@ Os tempos de cada ⌘+Tab real ficam em `~/Library/Logs/MesaTab/perf.log` (só n
 da troca de mesa — e às vezes até segundos depois — o macOS informa janelas da mesa vizinha como "na tela".
 O MesaTab pergunta a qual mesa cada janela pertence (mesmo método do AltTab e do yabai).
 
+**Vigia do ⌘+Tab:** a cada 0,25 s (e ao acordar o Mac ou o Dock reiniciar) o MesaTab confere se o ⌘+Tab
+nativo voltou e o desliga de novo; também religa a captura de teclado se o macOS a desligou. Cada correção
+fica no `perf.log` (linhas `vigia:`). Durante uma atualização do MesaTab (`./build.sh install`) o ⌘+Tab nativo
+volta por 1–2 s, porque o app devolve o original ao fechar.
+
 ### Limitações
 
 - No ⌘+Tab, janelas minimizadas e apps ocultos (⌘+H) não aparecem (no Dock da mesa, sim).

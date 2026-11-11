@@ -52,8 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupStatusItem()
         setupSignalHandlers()
         enableLaunchAtLoginOnFirstRun()
-        startWhenAllowed()
         startDockIfEnabled()
+        startWhenAllowed()
         // `MesaTab --selftest` pede ao app aberto (que tem Acessibilidade) para rodar o autoteste.
         DistributedNotificationCenter.default().addObserver(forName: Diagnostics.selfTestNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -141,8 +141,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keyTap = tap
         // Só desliga o ⌘+Tab do macOS depois que o nosso já está funcionando.
         PrivateAPI.setNativeCommandTab(enabled: false)
+        startWatchdog()
         askScreenRecordingOnce()
         return true
+    }
+
+    // MARK: - Vigia do ⌘+Tab
+
+    private var watchdogTimer: Timer?
+
+    /// O ⌘+Tab nativo mora no processo do Dock; quando o Dock reinicia (ou o Mac acorda) ele pode voltar.
+    /// A cada 0,25 s, e logo após esses eventos, confere e desliga de novo. Também religa a nossa captura
+    /// de teclado se o macOS a tiver desligado.
+    private func startWatchdog() {
+        guard watchdogTimer == nil else { return }
+        watchdogTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.enforceCommandTab(reason: "vigia") }
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleIdentifier == "com.apple.dock" else { return }
+            // O Dock leva um instante para registrar os atalhos dele; confere logo e de novo depois.
+            for delay in [0.0, 0.5, 1.5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    MainActor.assumeIsolated { self?.enforceCommandTab(reason: "Dock reiniciou") }
+                }
+            }
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.enforceCommandTab(reason: "Mac acordou/sessão") }
+            }
+        }
+    }
+
+    private func enforceCommandTab(reason: String) {
+        guard let keyTap else { return }
+        if keyTap.ensureEnabled() {
+            Diagnostics.log("vigia: captura de teclado estava desligada pelo macOS → religada (\(reason))")
+        }
+        if PrivateAPI.isNativeCommandTabEnabled() == true {
+            PrivateAPI.setNativeCommandTab(enabled: false)
+            Diagnostics.log("vigia: ⌘+Tab nativo tinha voltado → desligado de novo (\(reason))")
+        }
     }
 
     private func setupSignalHandlers() {

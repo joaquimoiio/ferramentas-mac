@@ -44,6 +44,13 @@ final class KeyTap {
         return true
     }
 
+    /// Religa a captura se o macOS a desligou. Retorna true se precisou religar.
+    func ensureEnabled() -> Bool {
+        guard let tap, !CGEvent.tapIsEnabled(tap: tap) else { return false }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        return true
+    }
+
     func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }

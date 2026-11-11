@@ -62,6 +62,15 @@ enum PrivateAPI {
         return Set(result.map { CGWindowID($0.uint32Value) })
     }
 
+    private typealias IsSymbolicHotKeyEnabledFn = @convention(c) (Int32) -> Bool
+    private static let isSymbolicHotKeyEnabled = symbol(["SLSIsSymbolicHotKeyEnabled", "CGSIsSymbolicHotKeyEnabled"], as: IsSymbolicHotKeyEnabledFn.self)
+
+    /// O ⌘+Tab original do macOS está ligado? (nil se não der para saber)
+    static func isNativeCommandTabEnabled() -> Bool? {
+        guard let isSymbolicHotKeyEnabled else { return nil }
+        return isSymbolicHotKeyEnabled(1) || isSymbolicHotKeyEnabled(2)
+    }
+
     /// Liga/desliga o ⌘+Tab e o ⌘+⇧+Tab originais do macOS (atalhos simbólicos 1 e 2).
     static func setNativeCommandTab(enabled: Bool) {
         guard let setSymbolicHotKeyEnabled else { return }
