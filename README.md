@@ -75,8 +75,9 @@ geral do macOS. A bolinha apagada ("aberto em outra mesa") só aparece se o app 
 estiver oculto ou minimizado; app rodando sem nenhuma janela fica sem bolinha.
 
 **O que o MesaTab muda no Dock do macOS enquanto o Dock da mesa está ligado:** ocultar automaticamente com
-atraso de 1000 s (nunca aparece pelo mouse), sem apps fixos e com ícones de 16 px — o macOS sempre mostra o
-Dock dele no Mission Control, então ele fica mínimo e coberto pelo Dock da mesa. Os apps abertos continuam
+atraso de 1000 s (nunca aparece pelo mouse), na lateral esquerda, sem apps fixos e com ícones de 16 px — o
+macOS sempre mostra o Dock dele no Mission Control (e por cima de tudo durante a animação), então ele fica
+mínimo e longe do Dock da mesa: no Mission Control sobra só uma tirinha no canto esquerdo. Os apps abertos continuam
 nele de propósito (é de lá que vêm os badges). Desligar o Dock da mesa ou sair do MesaTab devolve tudo
 exatamente como estava; os valores originais também ficam em `~/Library/Application Support/MesaTab/`.
 
@@ -97,6 +98,7 @@ $MesaTab --bench          # velocidade de cada etapa da lista de janelas
 $MesaTab --selftest       # troca de mesa e volta, comparando o que cada método enxerga a cada 15 ms
 $MesaTab --selftest-tab   # dois ⌘+Tab simulados; tempos de lista, painel, prévias e foco
 $MesaTab --selftest-dock  # abre/fecha a Calculadora e abre o Mission Control (com foto da tela)
+$MesaTab --film           # filma a parte de baixo da tela quadro a quadro abrindo/fechando o Mission Control
 ```
 
 Os tempos de cada ⌘+Tab real ficam em `~/Library/Logs/MesaTab/perf.log` (só no seu Mac).

@@ -142,7 +142,7 @@ final class DockController {
             show(animated: false)
             panel.orderFrontRegardless()
         } else if Settings.dockAutohide && !mouseIsAtDock() {
-            hide()
+            hide(animated: false)
         }
     }
 
@@ -194,12 +194,17 @@ final class DockController {
         }
     }
 
-    private func hide() {
+    private func hide(animated: Bool = true) {
         guard isShown else { return }
         isShown = false
         statusTimer?.invalidate()
         statusTimer = nil
         tooltip.orderOut(nil)
+        guard animated else {
+            panel.orderOut(nil)
+            panel.alphaValue = 0
+            return
+        }
         let down = panel.frame.offsetBy(dx: 0, dy: -(panel.frame.height + 8))
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15

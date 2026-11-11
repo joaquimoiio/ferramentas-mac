@@ -68,6 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.dockSelfTest?.run()
             }
         }
+        DistributedNotificationCenter.default().addObserver(forName: MissionControlFilm.notification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { MissionControlFilm().run() }
+        }
         DistributedNotificationCenter.default().addObserver(forName: CommandTabSelfTest.notification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { CommandTabSelfTest.run() }
         }

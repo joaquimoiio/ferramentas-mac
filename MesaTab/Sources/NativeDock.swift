@@ -4,8 +4,10 @@ import AppKit
 ///
 /// Esconder = "ocultar automaticamente" com atraso enorme, então ele nunca aparece pelo mouse.
 /// Mas o Mission Control sempre mostra o Dock do macOS; por isso, enquanto o MesaTab está no comando,
-/// o Dock do macOS também fica sem apps fixos e com ícones mínimos (o Dock da mesa cobre ele por cima).
-/// Os apps abertos continuam nele de propósito: é de lá que vêm os badges de notificação.
+/// o Dock do macOS também fica mínimo e fora do caminho: na lateral esquerda, ícones de 16 px, sem apps
+/// fixos ("static-only" = só apps abertos). Assim, no Mission Control, sobra só uma tirinha no canto esquerdo
+/// em vez do Dock geral por cima do Dock da mesa (testado com filmagem quadro a quadro). Os apps abertos
+/// continuam nele, então os badges de notificação continuam sendo lidos de lá.
 /// Tudo o que é mudado fica guardado e volta exatamente como estava.
 enum NativeDock {
     private static let savedKey = "nativeDockSaved"
@@ -14,7 +16,8 @@ enum NativeDock {
 
     /// Como o Dock do macOS fica enquanto o MesaTab está no comando.
     private static var takeover: [String: Any] {
-        ["autohide": true, "autohide-delay": 1000.0, "persistent-apps": [Any](), "tilesize": 16.0]
+        ["autohide": true, "autohide-delay": 1000.0, "persistent-apps": [Any](), "tilesize": 16.0,
+         "static-only": true, "orientation": "left"]
     }
 
     private static var dockDefaults: UserDefaults? { UserDefaults(suiteName: "com.apple.dock") }
@@ -104,6 +107,7 @@ enum NativeDock {
     private static func isEqual(_ current: Any?, _ wanted: Any) -> Bool {
         guard let current else { return false }
         if let array = wanted as? [Any] { return (current as? [Any])?.count == array.count && array.isEmpty }
+        if let text = wanted as? String { return (current as? String) == text }
         return (current as? NSObject)?.isEqual(wanted) ?? false
     }
 

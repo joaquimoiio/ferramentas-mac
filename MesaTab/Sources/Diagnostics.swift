@@ -282,3 +282,78 @@ final class DockSelfTest {
         }
     }
 }
+
+/// Filma a faixa de baixo da tela (onde ficam os Docks) enquanto o Mission Control abre e fecha.
+/// Junta os quadros numa imagem só (um embaixo do outro, com o tempo em ms) em mission-control-frames.png.
+@MainActor
+final class MissionControlFilm {
+    nonisolated static let notification = Notification.Name("com.joaquimoiio.MesaTab.selftest.film")
+    nonisolated static let output = Diagnostics.directory.appendingPathComponent("mission-control-frames.png")
+
+    func run() {
+        Task { @MainActor in
+            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+                  let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else { return }
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let start = Diagnostics.now()
+            var frames: [(String, CGImage)] = []
+            var opened = false, closed = false
+            while Double(Diagnostics.now() - start) / 1e9 < 2.6 {
+                let elapsed = Double(Diagnostics.now() - start) / 1e6
+                if !opened && elapsed > 150 {
+                    opened = true
+                    NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
+                                                       configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+                }
+                if !closed && elapsed > 1500 {
+                    closed = true
+                    let source = CGEventSource(stateID: .hidSystemState)
+                    for down in [true, false] { CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap) }
+                }
+                if let image = await Self.capture(filter, display) {
+                    let mc = MissionControlObserver.isMissionControlOnScreen() ? " MC" : ""
+                    frames.append((String(format: "%.0f ms%@", Double(Diagnostics.now() - start) / 1e6, mc), image))
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            Self.writeStrip(frames)
+        }
+    }
+
+    private static func capture(_ filter: SCContentFilter, _ display: SCDisplay) async -> CGImage? {
+        guard #available(macOS 26.0, *) else { return nil }
+        let config = SCScreenshotConfiguration()
+        config.width = display.width
+        config.height = display.height
+        config.dynamicRange = .sdr
+        return await withCheckedContinuation { continuation in
+            SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: config) { output, _ in
+                continuation.resume(returning: output?.sdrImage)
+            }
+        }
+    }
+
+    /// Recorta os 130 px de baixo de cada quadro e empilha.
+    private static func writeStrip(_ frames: [(String, CGImage)]) {
+        guard let first = frames.first?.1 else { return }
+        let width = first.width, strip = 130 * first.height / 956, label = 22
+        let height = frames.count * (strip + label)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        context.setFillColor(CGColor(gray: 0.15, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        for (index, (text, image)) in frames.enumerated() {
+            let top = height - index * (strip + label)
+            if let cropped = image.cropping(to: CGRect(x: 0, y: image.height - strip, width: image.width, height: strip)) {
+                context.draw(cropped, in: CGRect(x: 0, y: top - label - strip, width: width, height: strip))
+            }
+            (text as NSString).draw(at: NSPoint(x: 8, y: top - label + 3),
+                                    withAttributes: [.font: NSFont.boldSystemFont(ofSize: 16), .foregroundColor: NSColor.yellow])
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        guard let result = context.makeImage(), let png = NSBitmapImageRep(cgImage: result).representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: output)
+    }
+}
