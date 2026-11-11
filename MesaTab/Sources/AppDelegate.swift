@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var keyTap: KeyTap?
     private var retryTimer: Timer?
     private var signalSources: [DispatchSourceSignal] = []
+    private let dock = DockController()
+    private var isLoggingOut = false
 
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private lazy var accessibilityItem = menuItem("Abrir ajustes de Acessibilidade…", #selector(openAccessibilitySettings))
@@ -28,6 +30,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.submenu = submenu
         return item
     }()
+    private lazy var dockItem = menuItem("Dock da mesa", #selector(toggleDock))
+    private lazy var dockAutohideItem = menuItem("Ocultar o Dock automaticamente", #selector(toggleDockAutohide))
+    private lazy var dockPinnedItem = menuItem("Mostrar apps fixos no Dock", #selector(toggleDockPinned))
+    private lazy var dockSizeItem: NSMenuItem = {
+        let item = NSMenuItem(title: "Tamanho do Dock", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for (title, size) in [("Pequeno", 40), ("Médio", 48), ("Grande", 60)] {
+            let option = menuItem(title, #selector(setDockSize(_:)))
+            option.tag = size
+            submenu.addItem(option)
+        }
+        item.submenu = submenu
+        return item
+    }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.registerDefaults()
@@ -36,11 +53,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupSignalHandlers()
         enableLaunchAtLoginOnFirstRun()
         startWhenAllowed()
+        startDockIfEnabled()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         keyTap?.stop()
         PrivateAPI.setNativeCommandTab(enabled: true)
+        dock.stop()
+        // Ao sair pelo menu, o Dock do macOS volta. No logout/desligar fica como está,
+        // para não piscar o Dock do macOS no próximo login.
+        if !isLoggingOut { NativeDock.restore() }
+    }
+
+    // MARK: - Dock da mesa
+
+    private func startDockIfEnabled() {
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isLoggingOut = true }
+        }
+        guard Settings.dockEnabled else { return }
+        NativeDock.hide()
+        dock.start()
+    }
+
+    @objc private func toggleDock() {
+        Settings.dockEnabled.toggle()
+        if Settings.dockEnabled {
+            NativeDock.hide()
+            dock.start()
+        } else {
+            dock.stop()
+            NativeDock.restore()
+        }
+        refreshMenu()
+    }
+
+    @objc private func toggleDockAutohide() {
+        Settings.dockAutohide.toggle()
+        dock.reload()
+        refreshMenu()
+    }
+
+    @objc private func toggleDockPinned() {
+        Settings.dockShowPinned.toggle()
+        dock.reload()
+        refreshMenu()
+    }
+
+    @objc private func setDockSize(_ sender: NSMenuItem) {
+        Settings.dockIconSize = sender.tag
+        dock.reload()
+        refreshMenu()
     }
 
     // MARK: - Início
@@ -164,6 +227,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(screenRecordingItem)
         menu.addItem(perRowItem)
         menu.addItem(.separator())
+        menu.addItem(dockItem)
+        menu.addItem(dockAutohideItem)
+        menu.addItem(dockPinnedItem)
+        menu.addItem(dockSizeItem)
+        menu.addItem(.separator())
         menu.addItem(loginItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Sair do MesaTab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -185,6 +253,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         previewsItem.isEnabled = Settings.separateWindows
         screenRecordingItem.isHidden = !(Settings.separateWindows && Settings.showPreviews) || ThumbnailStore.hasPermission
         perRowItem.isEnabled = Settings.separateWindows
+        dockItem.state = Settings.dockEnabled ? .on : .off
+        dockAutohideItem.state = Settings.dockAutohide ? .on : .off
+        dockPinnedItem.state = Settings.dockShowPinned ? .on : .off
+        for item in [dockAutohideItem, dockPinnedItem, dockSizeItem] { item.isEnabled = Settings.dockEnabled }
+        for option in dockSizeItem.submenu?.items ?? [] {
+            option.state = option.tag == Settings.dockIconSize ? .on : .off
+        }
         for option in perRowItem.submenu?.items ?? [] {
             option.state = option.tag == Settings.maxPerRow ? .on : .off
         }

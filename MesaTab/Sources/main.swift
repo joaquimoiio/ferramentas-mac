@@ -16,7 +16,19 @@ if arguments.contains("--list") {
 
 if arguments.contains("--restore") {
     PrivateAPI.setNativeCommandTab(enabled: true)
-    print("⌘+Tab original do macOS restaurado.")
+    NativeDock.restore()
+    print("⌘+Tab e Dock originais do macOS restaurados.")
+    exit(0)
+}
+
+if arguments.contains("--dock") {
+    MainActor.assumeIsolated {
+        Settings.registerDefaults()
+        let names = ["Nesta mesa", "Fixos", "Ocultos/minimizados"]
+        for (index, section) in DockModel.build(status: DockStatusSnapshot(), icon: { _ in NSImage() }).enumerated() {
+            print("[\(names[index])] " + section.map { "\($0.name)\($0.dot == .elsewhere ? " (outra mesa)" : "")" }.joined(separator: ", "))
+        }
+    }
     exit(0)
 }
 

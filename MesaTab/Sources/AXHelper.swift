@@ -18,6 +18,50 @@ enum AXHelper {
         windows(pid: pid).first { PrivateAPI.windowID(of: $0) == id }
     }
 
+    static func isMinimized(_ window: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &value) == .success else { return false }
+        return (value as? Bool) ?? false
+    }
+
+    static func minimizedCount(pid: pid_t) -> Int {
+        windows(pid: pid).filter(isMinimized).count
+    }
+
+    /// Tira uma janela do app da minimização e foca nela.
+    static func restoreMinimized(_ app: NSRunningApplication) -> Bool {
+        guard let window = windows(pid: app.processIdentifier).first(where: isMinimized) else { return false }
+        AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        if let id = PrivateAPI.windowID(of: window) {
+            Focus.activate(SwitcherItem(app: app, windowIDs: [id], title: "", size: .zero))
+        }
+        return true
+    }
+
+    /// Badges de notificação (ex.: "3" no Slack) lidos do Dock do macOS, pelo nome do app.
+    static func dockBadges(dockPID: pid_t) -> [String: String] {
+        let dock = AXUIElementCreateApplication(dockPID)
+        var children: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(dock, kAXChildrenAttribute as CFString, &children) == .success,
+              let lists = children as? [AXUIElement] else { return [:] }
+        var result: [String: String] = [:]
+        for list in lists {
+            var items: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(list, kAXChildrenAttribute as CFString, &items) == .success,
+                  let tiles = items as? [AXUIElement] else { continue }
+            for tile in tiles {
+                var title: CFTypeRef?
+                var label: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(tile, kAXTitleAttribute as CFString, &title) == .success,
+                      let name = title as? String,
+                      AXUIElementCopyAttributeValue(tile, "AXStatusLabel" as CFString, &label) == .success,
+                      let badge = label as? String, !badge.isEmpty else { continue }
+                result[name] = badge
+            }
+        }
+        return result
+    }
+
     /// Títulos das janelas do app, por ID de janela.
     static func titles(pid: pid_t) -> [CGWindowID: String] {
         var result: [CGWindowID: String] = [:]

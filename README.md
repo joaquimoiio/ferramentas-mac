@@ -7,7 +7,7 @@ Os apps instalados ficam em `~/Applications/Utensílios` (com um atalho em `~/Ut
 
 | Ferramenta | O que faz | Origem |
 |---|---|---|
-| [MesaTab](MesaTab/) | ⌘+Tab que mostra só as janelas da mesa (Space) atual, com prévia | feito aqui |
+| [MesaTab](MesaTab/) | ⌘+Tab e Dock que mostram só o que está na mesa (Space) atual | feito aqui |
 | [LinearMouse](https://linearmouse.app) | Ajustes de mouse (rolagem, aceleração, botões) | terceiros |
 
 > Por que `~/Applications/Utensílios` e não `~/Utensílios`? Alguns apps (como o LinearMouse)
@@ -57,10 +57,26 @@ cd MesaTab
 Na primeira vez, libere o MesaTab em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**.
 Ele já se configura para abrir ao iniciar o Mac (dá para desligar no ícone da barra de menus).
 
-### Se o ⌘+Tab parar de funcionar
+### Dock da mesa
 
-O MesaTab desliga o ⌘+Tab original enquanto está aberto e religa ao sair.
-Se ele fechar de forma inesperada, abra de novo, ou restaure o original com:
+Um Dock no lugar do Dock do macOS, separado em três partes:
+
+1. **Apps desta mesa** (bolinha embaixo). Clicar traz a janela dele que está nesta mesa;
+   clicar de novo no app que já está na frente alterna entre as janelas dele.
+2. **Apps fixos** que não estão nesta mesa, para abrir. Bolinha apagada = aberto em outra mesa.
+   Os fixos vêm do Dock do macOS na primeira vez; depois, botão direito → *Manter no Dock* / *Remover do Dock*.
+3. **Ocultos e minimizados** (apps não fixos). Clicar mostra o app ou tira a janela da minimização.
+
+Também mostra os badges de notificação (Slack, Discord…) e o nome do app ao passar o mouse.
+No menu da barra: ligar/desligar, *Ocultar o Dock automaticamente*, *Mostrar apps fixos* e *Tamanho do Dock*.
+
+O Dock do macOS fica escondido enquanto o Dock da mesa está ligado (ocultar automaticamente com atraso
+de 1000 s). Desligar o Dock da mesa ou sair do MesaTab devolve o Dock do macOS exatamente como estava.
+
+### Se o ⌘+Tab ou o Dock pararem de funcionar
+
+O MesaTab desliga o ⌘+Tab original e esconde o Dock do macOS enquanto está aberto, e devolve os dois ao sair.
+Se ele fechar de forma inesperada, abra de novo, ou restaure os originais com:
 
 ```bash
 ~/Applications/Utensílios/MesaTab.app/Contents/MacOS/MesaTab --restore
@@ -68,5 +84,8 @@ Se ele fechar de forma inesperada, abra de novo, ou restaure o original com:
 
 ### Limitações
 
-- Janelas minimizadas e apps ocultos (⌘+H) não aparecem, porque não estão visíveis na mesa.
+- No ⌘+Tab, janelas minimizadas e apps ocultos (⌘+H) não aparecem (no Dock da mesa, sim).
+- O Dock da mesa fica só embaixo da tela principal, e ainda não dá para reordenar arrastando.
+- Com o Dock sempre visível, janelas maximizadas ficam por baixo dele (o macOS não reserva espaço para
+  ele). Por isso o padrão segue o *ocultar automaticamente* que você já usava no Dock do macOS.
 - Em campos de senha o macOS bloqueia a captura de teclado, então o ⌘+Tab não funciona ali.
