@@ -306,6 +306,9 @@ final class DockController {
             launch(entry)
         case .minimized:
             if let app = entry.app, !AXHelper.restoreMinimized(app) { launch(entry) }
+        case .trash:
+            NSWorkspace.shared.open(DockModel.trashURL)
+            return
         case .launcher:
             if let app = entry.app, !app.isTerminated {
                 if app.isHidden {
@@ -333,6 +336,13 @@ final class DockController {
         let running = entry.app.map { !$0.isTerminated } ?? false
 
         menu.addItem(ClosureMenuItem(running ? "Mostrar" : "Abrir") { [weak self] in self?.open(entry) })
+        if entry.kind == .trash {
+            let empty = ClosureMenuItem("Esvaziar Lixeira…") { [weak self] in self?.emptyTrash() }
+            empty.isEnabled = DockModel.trashIsFull
+            menu.addItem(empty)
+            menu.popUp(positioning: nil, at: panel.dockView.convert(event.locationInWindow, from: nil), in: panel.dockView)
+            return
+        }
         if let path = entry.path, path != NativeDock.finderPath {
             menu.addItem(.separator())
             if entry.isPinned {
@@ -353,6 +363,23 @@ final class DockController {
             menu.addItem(ClosureMenuItem("Sair") { app.terminate() })
         }
         menu.popUp(positioning: nil, at: panel.dockView.convert(event.locationInWindow, from: nil), in: panel.dockView)
+    }
+}
+
+extension DockController {
+    /// Esvazia a Lixeira pelo Finder, depois de confirmar (não dá para desfazer).
+    fileprivate func emptyTrash() {
+        let alert = NSAlert()
+        alert.messageText = "Esvaziar a Lixeira?"
+        alert.informativeText = "Os itens serão apagados para sempre. Não dá para desfazer."
+        alert.addButton(withTitle: "Esvaziar")
+        alert.addButton(withTitle: "Cancelar")
+        alert.alertStyle = .warning
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        var error: NSDictionary?
+        NSAppleScript(source: "tell application \"Finder\" to empty trash")?.executeAndReturnError(&error)
+        if let error { Diagnostics.log("lixeira: erro ao esvaziar \(error)") }
     }
 }
 

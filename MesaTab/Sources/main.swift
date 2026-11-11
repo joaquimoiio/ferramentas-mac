@@ -101,7 +101,7 @@ if arguments.contains("--film") {
 if arguments.contains("--dock") {
     MainActor.assumeIsolated {
         Settings.registerDefaults()
-        let names = ["Nesta mesa", "Fixos", "Ocultos/minimizados"]
+        let names = ["Nesta mesa", "Fixos", "Ocultos/minimizados", "Lixeira"]
         for (index, section) in DockModel.build(status: DockStatusSnapshot(), icon: { _ in NSImage() }).enumerated() {
             print("[\(names[index])] " + section.map { "\($0.name)\($0.dot == .elsewhere ? " (outra mesa)" : "")" }.joined(separator: ", "))
         }

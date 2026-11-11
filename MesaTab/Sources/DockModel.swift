@@ -1,7 +1,7 @@
 import AppKit
 
 struct DockEntry {
-    enum Kind { case desk, launcher, hidden, minimized }
+    enum Kind { case desk, launcher, hidden, minimized, trash }
     enum Dot { case none, here, elsewhere }
 
     let kind: Kind
@@ -41,7 +41,22 @@ struct DockStatusSnapshot: Equatable {
 
 @MainActor
 enum DockModel {
-    /// Três seções: apps desta mesa | apps fixos que não estão aqui | ocultos e minimizados.
+    static let trashURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+
+    /// A Lixeira tem algo? (se o macOS não deixar ler a pasta, considera vazia)
+    static var trashIsFull: Bool {
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: trashURL.path)) ?? []
+        return items.contains { $0 != ".DS_Store" }
+    }
+
+    static func trashEntry() -> DockEntry {
+        let full = trashIsFull
+        let icon = NSImage(named: full ? NSImage.trashFullName : NSImage.trashEmptyName) ?? NSImage()
+        return DockEntry(kind: .trash, app: nil, path: full ? "lixeira:cheia" : "lixeira:vazia", windowIDs: [],
+                         name: "Lixeira", icon: icon, badge: nil, dot: .none, isPinned: false, minimizedCount: 0)
+    }
+
+    /// Quatro seções: apps desta mesa | apps fixos que não estão aqui | ocultos e minimizados | Lixeira.
     static func build(status: DockStatusSnapshot, icon: (String) -> NSImage) -> [[DockEntry]] {
         let windows = WindowLister.windowsOnCurrentSpace()
         var order: [pid_t] = []
@@ -120,6 +135,6 @@ enum DockModel {
             return nil
         }
 
-        return [desk, launchers, extra]
+        return [desk, launchers, extra, [trashEntry()]]
     }
 }

@@ -66,6 +66,7 @@ Um Dock no lugar do Dock do macOS, separado em três partes:
 2. **Apps fixos** que não estão nesta mesa, para abrir. Bolinha apagada = aberto em outra mesa.
    Os fixos vêm do Dock do macOS na primeira vez; depois, botão direito → *Manter no Dock* / *Remover do Dock*.
 3. **Ocultos e minimizados** (apps não fixos). Clicar mostra o app ou tira a janela da minimização.
+4. **Lixeira**. Clicar abre; botão direito → *Esvaziar Lixeira…* (pede confirmação).
 
 Também mostra os badges de notificação (Slack, Discord…) e o nome do app ao passar o mouse.
 No menu da barra: ligar/desligar, *Ocultar o Dock automaticamente*, *Mostrar apps fixos* e *Tamanho do Dock*.
