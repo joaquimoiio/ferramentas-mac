@@ -44,6 +44,13 @@ enum PrivateAPI {
         return copyManagedDisplaySpaces(connection)?.takeRetainedValue() as? [NSDictionary]
     }
 
+    /// IDs de todas as mesas, de todos os monitores.
+    static func allSpaceIDs() -> [UInt64]? {
+        guard let displays = managedDisplaySpaces() else { return nil }
+        let ids = displays.flatMap { (($0["Spaces"] as? [NSDictionary]) ?? []).compactMap { $0["id64"] as? UInt64 } }
+        return ids.isEmpty ? nil : ids
+    }
+
     /// IDs das mesas que estão na frente agora (uma por monitor).
     static func visibleSpaceIDs() -> [UInt64]? {
         guard let displays = managedDisplaySpaces() else { return nil }

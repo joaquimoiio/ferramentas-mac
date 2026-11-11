@@ -129,6 +129,42 @@ final class DockController {
         return mouse.y <= screen.frame.minY + 1 && mouse.x >= screen.frame.minX && mouse.x <= screen.frame.maxX
     }
 
+    // MARK: - Mission Control
+
+    private var inMissionControl = false
+
+    /// 3 dedos para cima/baixo: o Dock da mesa aparece junto (no lugar do Dock geral do macOS)
+    /// e some ao sair, a não ser que o mouse esteja nele ou ele fique sempre visível.
+    func setMissionControl(_ active: Bool) {
+        guard isRunning else { return }
+        inMissionControl = active
+        if active {
+            show(animated: false)
+            panel.orderFrontRegardless()
+        } else if Settings.dockAutohide && !mouseIsAtDock() {
+            hide()
+        }
+    }
+
+    // MARK: - Diagnóstico
+
+    var debugHold = false
+
+    func debugShow() {
+        debugHold = true
+        show(animated: false)
+    }
+
+    func debugState() -> String {
+        let model = DockModel.build(status: status, icon: icon(for:))
+            .map { $0.map(\.name).joined(separator: ", ") }.joined(separator: " | ")
+        return "visível=\(isShown) desenhado=[\(panel.dockView.summary)] modelo=[\(model)]"
+    }
+
+    var debugPanelInfo: String {
+        "janela=\(panel.windowNumber) nível=\(panel.level.rawValue) naTela=\(panel.isVisible) alpha=\(panel.alphaValue) frame=\(NSStringFromRect(panel.frame))"
+    }
+
     // MARK: - Mostrar / esconder
 
     private func show(animated: Bool = true) {
@@ -186,7 +222,7 @@ final class DockController {
             if mouse.y <= screen.frame.minY + 1 && mouse.x >= screen.frame.minX && mouse.x <= screen.frame.maxX {
                 show()
             }
-        } else if panel.frame.insetBy(dx: -12, dy: -12).contains(mouse) {
+        } else if inMissionControl || debugHold || panel.frame.insetBy(dx: -12, dy: -12).contains(mouse) {
             lastInside = Date()
         } else if Date().timeIntervalSince(lastInside) > 0.4 {
             hide()

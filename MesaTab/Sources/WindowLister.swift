@@ -46,6 +46,27 @@ enum WindowLister {
         }
     }
 
+    /// Apps que têm pelo menos uma janela de verdade em outra mesa (não na atual).
+    static func appsWithWindowsOnOtherSpaces() -> Set<pid_t> {
+        guard let all = PrivateAPI.allSpaceIDs().flatMap({ PrivateAPI.windowIDs(inSpaces: $0) }),
+              let current = PrivateAPI.visibleSpaceIDs().flatMap({ PrivateAPI.windowIDs(inSpaces: $0) }),
+              let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return [] }
+        let others = all.subtracting(current)
+        var result = Set<pid_t>()
+        for window in info {
+            guard (window[kCGWindowLayer as String] as? Int) == 0,
+                  let id = window[kCGWindowNumber as String] as? CGWindowID, others.contains(id),
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let boundsDict = window[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict),
+                  bounds.width >= 60, bounds.height >= 40 else { continue }
+            if let alpha = window[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
+            result.insert(pid)
+        }
+        return result
+    }
+
     static func items(separateWindows: Bool, mru: [pid_t]) -> [SwitcherItem] {
         let windows = windowsOnCurrentSpace()
         var apps: [pid_t: NSRunningApplication] = [:]

@@ -1,32 +1,44 @@
 import AppKit
 
 /// Esconde/restaura o Dock do macOS e lê a configuração dele.
-/// Esconder = "ocultar automaticamente" com atraso enorme, então ele nunca aparece.
-/// Os valores originais ficam guardados para voltar exatamente como estavam.
+///
+/// Esconder = "ocultar automaticamente" com atraso enorme, então ele nunca aparece pelo mouse.
+/// Mas o Mission Control sempre mostra o Dock do macOS; por isso, enquanto o MesaTab está no comando,
+/// o Dock do macOS também fica sem apps fixos e com ícones mínimos (o Dock da mesa cobre ele por cima).
+/// Os apps abertos continuam nele de propósito: é de lá que vêm os badges de notificação.
+/// Tudo o que é mudado fica guardado e volta exatamente como estava.
 enum NativeDock {
     private static let savedKey = "nativeDockSaved"
-    private static let hiddenDelay = 1000.0
+    private static let domain = "com.apple.dock" as CFString
     static let finderPath = "/System/Library/CoreServices/Finder.app"
+
+    /// Como o Dock do macOS fica enquanto o MesaTab está no comando.
+    private static var takeover: [String: Any] {
+        ["autohide": true, "autohide-delay": 1000.0, "persistent-apps": [Any](), "tilesize": 16.0]
+    }
 
     private static var dockDefaults: UserDefaults? { UserDefaults(suiteName: "com.apple.dock") }
 
     static var isHiddenByUs: Bool { UserDefaults.standard.dictionary(forKey: savedKey) != nil }
 
+    private static var saved: [String: Any]? { UserDefaults.standard.dictionary(forKey: savedKey) }
+
     /// "Ocultar automaticamente" original do Dock do macOS (antes do MesaTab mexer).
     static var originalAutohide: Bool {
-        if let saved = UserDefaults.standard.dictionary(forKey: savedKey) { return saved["autohide"] as? Bool ?? false }
+        if let original = (saved?["values"] as? [String: Any])?["autohide"] as? Bool { return original }
+        if let legacy = saved?["autohide"] as? Bool { return legacy }
         return dockDefaults?.bool(forKey: "autohide") ?? false
     }
 
-    /// Tamanho de ícone mais próximo do Dock do macOS (40, 48 ou 60).
+    /// Tamanho de ícone mais próximo do Dock do macOS original (40, 48 ou 60).
     static var suggestedIconSize: Int {
-        let tile = dockDefaults?.object(forKey: "tilesize") as? Double ?? 48
+        let tile = original("tilesize") as? Double ?? 48
         return [40, 48, 60].min { abs(Double($0) - tile) < abs(Double($1) - tile) } ?? 48
     }
 
-    /// Apps fixos do Dock do macOS, na ordem dele.
+    /// Apps fixos do Dock do macOS original, na ordem dele.
     static func pinnedAppPaths() -> [String] {
-        guard let tiles = dockDefaults?.array(forKey: "persistent-apps") as? [[String: Any]] else { return [] }
+        guard let tiles = original("persistent-apps") as? [[String: Any]] else { return [] }
         return tiles.compactMap { tile in
             guard let data = tile["tile-data"] as? [String: Any],
                   let file = data["file-data"] as? [String: Any],
@@ -42,38 +54,72 @@ enum NativeDock {
         return result
     }
 
+    /// Valor original de uma chave do Dock do macOS (o guardado, se o MesaTab já mexeu).
+    private static func original(_ key: String) -> Any? {
+        if let values = saved?["values"] as? [String: Any] { return values[key] }
+        return CFPreferencesCopyAppValue(key as CFString, domain)
+    }
+
+    /// Guardado: "values" (chaves que existiam, com o valor original) e "absent" (chaves que não existiam).
     static func hide() {
-        let dock = dockDefaults
-        if !isHiddenByUs {
-            var saved: [String: Any] = ["autohide": dock?.bool(forKey: "autohide") ?? false]
-            if let delay = dock?.object(forKey: "autohide-delay") as? Double { saved["delay"] = delay }
-            UserDefaults.standard.set(saved, forKey: savedKey)
+        var values = (saved?["values"] as? [String: Any]) ?? [:]
+        var absent = Set((saved?["absent"] as? [String]) ?? [])
+        if let saved, saved["values"] == nil {   // versão 1.3.x: só guardava autohide/delay
+            if let autohide = saved["autohide"] { values["autohide"] = autohide } else { absent.insert("autohide") }
+            if let delay = saved["delay"] { values["autohide-delay"] = delay } else { absent.insert("autohide-delay") }
         }
-        let alreadyHidden = dock?.bool(forKey: "autohide") == true
-            && (dock?.object(forKey: "autohide-delay") as? Double) == hiddenDelay
-        guard !alreadyHidden else { return }
-        run("/usr/bin/defaults", "write", "com.apple.dock", "autohide", "-bool", "true")
-        run("/usr/bin/defaults", "write", "com.apple.dock", "autohide-delay", "-float", "\(Int(hiddenDelay))")
-        run("/usr/bin/killall", "Dock")
+        for key in takeover.keys where values[key] == nil && !absent.contains(key) {
+            if let current = CFPreferencesCopyAppValue(key as CFString, domain) { values[key] = current } else { absent.insert(key) }
+        }
+        UserDefaults.standard.set(["values": values, "absent": Array(absent)], forKey: savedKey)
+        backup(values)
+
+        // Só reinicia o Dock se alguma coisa estiver diferente.
+        let needsChange = takeover.contains { key, wanted in
+            !isEqual(CFPreferencesCopyAppValue(key as CFString, domain), wanted)
+        }
+        guard needsChange else { return }
+        for (key, value) in takeover {
+            CFPreferencesSetAppValue(key as CFString, value as CFPropertyList, domain)
+        }
+        CFPreferencesAppSynchronize(domain)
+        restartDock()
     }
 
     static func restore() {
-        guard let saved = UserDefaults.standard.dictionary(forKey: savedKey) else { return }
-        let autohide = saved["autohide"] as? Bool ?? false
-        run("/usr/bin/defaults", "write", "com.apple.dock", "autohide", "-bool", autohide ? "true" : "false")
-        if let delay = saved["delay"] as? Double {
-            run("/usr/bin/defaults", "write", "com.apple.dock", "autohide-delay", "-float", "\(delay)")
-        } else {
-            run("/usr/bin/defaults", "delete", "com.apple.dock", "autohide-delay")
+        guard let saved else { return }
+        var values = saved["values"] as? [String: Any] ?? [:]
+        var absent = saved["absent"] as? [String] ?? []
+        if saved["values"] == nil {   // versão antiga
+            if let autohide = saved["autohide"] { values["autohide"] = autohide } else { absent.append("autohide") }
+            if let delay = saved["delay"] { values["autohide-delay"] = delay } else { absent.append("autohide-delay") }
         }
-        run("/usr/bin/killall", "Dock")
+        for (key, value) in values { CFPreferencesSetAppValue(key as CFString, value as CFPropertyList, domain) }
+        for key in absent { CFPreferencesSetAppValue(key as CFString, nil, domain) }
+        CFPreferencesAppSynchronize(domain)
+        restartDock()
         UserDefaults.standard.removeObject(forKey: savedKey)
     }
 
-    private static func run(_ tool: String, _ arguments: String...) {
+    private static func isEqual(_ current: Any?, _ wanted: Any) -> Bool {
+        guard let current else { return false }
+        if let array = wanted as? [Any] { return (current as? [Any])?.count == array.count && array.isEmpty }
+        return (current as? NSObject)?.isEqual(wanted) ?? false
+    }
+
+    /// Cópia de segurança dos valores originais em ~/Library/Application Support/MesaTab.
+    private static func backup(_ values: [String: Any]) {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/MesaTab")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let data = try? PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0) {
+            try? data.write(to: folder.appendingPathComponent("dock-original.plist"))
+        }
+    }
+
+    private static func restartDock() {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        process.arguments = ["Dock"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try? process.run()

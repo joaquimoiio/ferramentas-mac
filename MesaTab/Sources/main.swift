@@ -81,6 +81,15 @@ if arguments.contains("--selftest-tab") {
     exit(0)
 }
 
+if arguments.contains("--selftest-dock") {
+    try? FileManager.default.removeItem(at: DockSelfTest.report)
+    try? FileManager.default.removeItem(at: DockSelfTest.screenshot)
+    DistributedNotificationCenter.default().postNotificationName(DockSelfTest.notification, object: nil, userInfo: nil, deliverImmediately: true)
+    for _ in 0..<120 where !FileManager.default.fileExists(atPath: DockSelfTest.report.path) { usleep(100_000) }
+    print((try? String(contentsOf: DockSelfTest.report, encoding: .utf8)) ?? "Sem relatório: o MesaTab está aberto?")
+    exit(0)
+}
+
 if arguments.contains("--dock") {
     MainActor.assumeIsolated {
         Settings.registerDefaults()

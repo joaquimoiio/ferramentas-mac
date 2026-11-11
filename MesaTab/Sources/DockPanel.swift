@@ -1,6 +1,6 @@
 import AppKit
 
-private let dockLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)))
+private let dockLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
 
 /// A barra do Dock da mesa (vidro do macOS 26 quando disponível).
 @MainActor
@@ -95,6 +95,9 @@ final class DockView: NSView {
     var onHover: ((DockEntry?, NSRect) -> Void)?
 
     private(set) var preferredSize = NSSize(width: 100, height: 60)
+    /// O que está desenhado agora, por seção (para diagnóstico).
+    private(set) var summary = ""
+
     private var slots: [(entry: DockEntry, rect: NSRect)] = []
     private var separators: [CGFloat] = []
     private var iconSize: CGFloat = 48
@@ -127,6 +130,7 @@ final class DockView: NSView {
             }
         }
         preferredSize = NSSize(width: max(x + padX, 60), height: dotArea + iconSize + padTop)
+        summary = sections.filter { !$0.isEmpty }.map { $0.map(\.name).joined(separator: ", ") }.joined(separator: " | ")
         if let hovered, hovered >= slots.count { self.hovered = nil }
         needsDisplay = true
     }

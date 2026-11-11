@@ -61,12 +61,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.selfTest?.run()
             }
         }
+        DistributedNotificationCenter.default().addObserver(forName: DockSelfTest.notification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.dockSelfTest = DockSelfTest(dock: self.dock, missionControl: self.missionControl)
+                self.dockSelfTest?.run()
+            }
+        }
         DistributedNotificationCenter.default().addObserver(forName: CommandTabSelfTest.notification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { CommandTabSelfTest.run() }
         }
     }
 
     private var selfTest: SpaceSwitchSelfTest?
+    private var dockSelfTest: DockSelfTest?
+    private let missionControl = MissionControlObserver()
 
     func applicationWillTerminate(_ notification: Notification) {
         keyTap?.stop()
@@ -142,6 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Só desliga o ⌘+Tab do macOS depois que o nosso já está funcionando.
         PrivateAPI.setNativeCommandTab(enabled: false)
         startWatchdog()
+        missionControl.onChange = { [weak self] active in self?.dock.setMissionControl(active) }
+        missionControl.start()
         askScreenRecordingOnce()
         return true
     }

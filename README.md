@@ -70,8 +70,15 @@ Um Dock no lugar do Dock do macOS, separado em três partes:
 Também mostra os badges de notificação (Slack, Discord…) e o nome do app ao passar o mouse.
 No menu da barra: ligar/desligar, *Ocultar o Dock automaticamente*, *Mostrar apps fixos* e *Tamanho do Dock*.
 
-O Dock do macOS fica escondido enquanto o Dock da mesa está ligado (ocultar automaticamente com atraso
-de 1000 s). Desligar o Dock da mesa ou sair do MesaTab devolve o Dock do macOS exatamente como estava.
+No **Mission Control** (3 dedos para cima) e no Exposé do app, o Dock da mesa aparece no lugar do Dock
+geral do macOS. A bolinha apagada ("aberto em outra mesa") só aparece se o app tiver janela em outra mesa,
+estiver oculto ou minimizado; app rodando sem nenhuma janela fica sem bolinha.
+
+**O que o MesaTab muda no Dock do macOS enquanto o Dock da mesa está ligado:** ocultar automaticamente com
+atraso de 1000 s (nunca aparece pelo mouse), sem apps fixos e com ícones de 16 px — o macOS sempre mostra o
+Dock dele no Mission Control, então ele fica mínimo e coberto pelo Dock da mesa. Os apps abertos continuam
+nele de propósito (é de lá que vêm os badges). Desligar o Dock da mesa ou sair do MesaTab devolve tudo
+exatamente como estava; os valores originais também ficam em `~/Library/Application Support/MesaTab/`.
 
 ### Se o ⌘+Tab ou o Dock pararem de funcionar
 
@@ -89,6 +96,7 @@ MesaTab=~/Applications/Utensílios/MesaTab.app/Contents/MacOS/MesaTab
 $MesaTab --bench          # velocidade de cada etapa da lista de janelas
 $MesaTab --selftest       # troca de mesa e volta, comparando o que cada método enxerga a cada 15 ms
 $MesaTab --selftest-tab   # dois ⌘+Tab simulados; tempos de lista, painel, prévias e foco
+$MesaTab --selftest-dock  # abre/fecha a Calculadora e abre o Mission Control (com foto da tela)
 ```
 
 Os tempos de cada ⌘+Tab real ficam em `~/Library/Logs/MesaTab/perf.log` (só no seu Mac).

@@ -25,6 +25,8 @@ struct DockEntry {
         switch kind {
         case .hidden: return "\(name) (oculto)"
         case .minimized: return minimizedCount == 1 ? "\(name): 1 janela minimizada" : "\(name): \(minimizedCount) janelas minimizadas"
+        case .launcher where app?.isHidden == true: return "\(name) (oculto)"
+        case .launcher where minimizedCount > 0: return "\(name) (minimizado)"
         case .launcher where dot == .elsewhere: return "\(name) (aberto em outra mesa)"
         default: return name
         }
@@ -52,6 +54,13 @@ enum DockModel {
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
         var byPID: [pid_t: NSRunningApplication] = [:]
         for app in running { byPID[app.processIdentifier] = app }
+
+        // "Aberto em outra mesa" só se tiver janela lá (ou estiver oculto/minimizado);
+        // app rodando sem nenhuma janela (ex.: depois de fechar a última) fica sem bolinha.
+        let elsewhere = WindowLister.appsWithWindowsOnOtherSpaces()
+        func isOpenElsewhere(_ app: NSRunningApplication) -> Bool {
+            elsewhere.contains(app.processIdentifier) || app.isHidden || (status.minimized[app.processIdentifier] ?? 0) > 0
+        }
 
         let pinnedPaths = Settings.dockPinned.map(NativeDock.normalize).filter { $0 != NativeDock.finderPath }
         let launcherPaths = [NativeDock.finderPath] + (Settings.dockShowPinned ? pinnedPaths : [])
@@ -88,7 +97,7 @@ enum DockModel {
             let app = running.first { path(of: $0) == appPath }
             let name = app?.localizedName ?? FileManager.default.displayName(atPath: appPath).replacingOccurrences(of: ".app", with: "")
             return DockEntry(kind: .launcher, app: app, path: appPath, windowIDs: [], name: name, icon: icon(appPath),
-                             badge: badge(for: app, fallbackName: name), dot: app == nil ? .none : .elsewhere,
+                             badge: badge(for: app, fallbackName: name), dot: app.map(isOpenElsewhere) == true ? .elsewhere : .none,
                              isPinned: true, minimizedCount: app.flatMap { status.minimized[$0.processIdentifier] } ?? 0)
         }
         let launcherPIDs = Set(launchers.compactMap { $0.app?.processIdentifier })

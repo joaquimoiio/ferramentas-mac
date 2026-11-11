@@ -163,3 +163,122 @@ enum CommandTabSelfTest {
         }
     }
 }
+
+import ScreenCaptureKit
+
+/// Autoteste do Dock da mesa:
+///  1) abre a Calculadora, fecha, e compara o que o Dock desenha com o que deveria mostrar;
+///  2) abre o Mission Control, registra eventos, camadas das janelas e tira uma foto da tela.
+@MainActor
+final class DockSelfTest {
+    nonisolated static let notification = Notification.Name("com.joaquimoiio.MesaTab.selftest.dock")
+    nonisolated static let report = Diagnostics.directory.appendingPathComponent("dock-selftest.txt")
+    nonisolated static let screenshot = Diagnostics.directory.appendingPathComponent("mission-control.png")
+
+    private let dock: DockController
+    private let missionControl: MissionControlObserver
+    private var lines: [String] = []
+    private let start = Diagnostics.now()
+    private var previousApp: NSRunningApplication?
+
+    init(dock: DockController, missionControl: MissionControlObserver) {
+        self.dock = dock
+        self.missionControl = missionControl
+    }
+
+    func run() {
+        previousApp = NSWorkspace.shared.frontmostApplication
+        dock.debugShow()
+        note("inicial: \(dock.debugState())")
+        let calculator = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        NSWorkspace.shared.openApplication(at: calculator, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+
+        at(1.5) { self.note("calculadora aberta: \(self.dock.debugState())") }
+        at(1.6) {
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator").forEach { $0.terminate() }
+            self.note("── fechando a calculadora")
+        }
+        at(1.9) { self.note("0,3 s depois: \(self.dock.debugState())") }
+        at(2.8) { self.note("1,2 s depois: \(self.dock.debugState())") }
+
+        at(3.2) {
+            self.note("── abrindo o Mission Control")
+            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
+                                               configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+        }
+        at(4.6) {
+            self.note("no Mission Control: observador ativo=\(self.missionControl.isActive)")
+            self.note("painel do Dock da mesa: \(self.dock.debugPanelInfo)")
+            self.note("janelas na tela (dono / camada / tamanho):\n" + Self.windowLayers())
+            Self.captureScreen()
+        }
+        at(5.6) {
+            self.note("── saindo do Mission Control (Esc)")
+            Self.pressEscape()
+        }
+        at(6.8) {
+            self.dock.debugHold = false
+            self.note("depois do Mission Control: observador ativo=\(self.missionControl.isActive) \(self.dock.debugPanelInfo)")
+            if let previous = self.previousApp, let url = previous.bundleURL {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+            }
+            try? FileManager.default.createDirectory(at: Diagnostics.directory, withIntermediateDirectories: true)
+            try? self.lines.joined(separator: "\n").write(to: Self.report, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private func at(_ seconds: Double, _ block: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { block() } }
+    }
+
+    private func note(_ text: String) {
+        lines.append("\(Diagnostics.ms(since: start)) ms  \(text)")
+    }
+
+    private static func windowLayers() -> String {
+        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return "?" }
+        let own = ProcessInfo.processInfo.processIdentifier
+        return info.prefix(40).compactMap { window -> String? in
+            let owner = window[kCGWindowOwnerName as String] as? String ?? "?"
+            let layer = window[kCGWindowLayer as String] as? Int ?? 0
+            let pid = window[kCGWindowOwnerPID as String] as? pid_t ?? 0
+            guard layer != 0 || owner == "Dock" else { return nil }
+            let bounds = (window[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
+            return "    \(pid == own ? "MesaTab" : owner) / \(layer) / \(Int(bounds.width))x\(Int(bounds.height)) em (\(Int(bounds.minX)),\(Int(bounds.minY)))"
+        }.joined(separator: "\n")
+    }
+
+    private static func pressEscape() {
+        let source = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap)
+        }
+    }
+
+    private static func captureScreen() {
+        Task {
+            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+                  let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else { return }
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let image: CGImage?
+            if #available(macOS 26.0, *) {
+                let config = SCScreenshotConfiguration()
+                config.width = display.width
+                config.height = display.height
+                config.dynamicRange = .sdr
+                image = await withCheckedContinuation { continuation in
+                    SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: config) { output, _ in
+                        continuation.resume(returning: output?.sdrImage)
+                    }
+                }
+            } else {
+                let config = SCStreamConfiguration()
+                config.width = display.width
+                config.height = display.height
+                image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            }
+            guard let image, let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return }
+            try? png.write(to: screenshot)
+        }
+    }
+}
