@@ -8,6 +8,7 @@ Os apps instalados ficam em `~/Applications/Utensílios` (com um atalho em `~/Ut
 | Ferramenta | O que faz | Origem |
 |---|---|---|
 | [MesaTab](MesaTab/) | ⌘+Tab e Dock que mostram só o que está na mesa (Space) atual | feito aqui |
+| [Faxina](Faxina/) | Acha e fecha apps sem janela, servidores esquecidos, travados e o que abre com o Mac | feito aqui |
 | [LinearMouse](https://linearmouse.app) | Ajustes de mouse (rolagem, aceleração, botões) | terceiros |
 
 > Por que `~/Applications/Utensílios` e não `~/Utensílios`? Alguns apps (como o LinearMouse)
@@ -121,3 +122,45 @@ volta por 1–2 s, porque o app devolve o original ao fechar.
 - Com o Dock sempre visível, janelas maximizadas ficam por baixo dele (o macOS não reserva espaço para
   ele). Por isso o padrão segue o *ocultar automaticamente* que você já usava no Dock do macOS.
 - Em campos de senha o macOS bloqueia a captura de teclado, então o ⌘+Tab não funciona ali.
+
+## Faxina
+
+App de janela (com ícone no Dock) para limpar o que ficou rodando à toa. Nada fecha sozinho: ele mostra, você escolhe.
+Não precisa de nenhuma permissão.
+
+| Seção | O que mostra | Ação |
+|---|---|---|
+| Apps sem janela | Apps que você fechou no X mas continuam abertos, com a memória que ocupam | Fechar (igual a ⌘Q) um, os selecionados ou todos |
+| Servidores em portas | Seus programas escutando numa porta (vite, `npm run dev`, python, docker…), com a pasta do projeto e há quanto tempo | Abrir no navegador, Encerrar |
+| Travados e órfãos | Apps com a roda colorida; processos zumbis; ferramentas de dev (node, python…) que ficaram rodando depois que o terminal fechou | Forçar Encerrar (com confirmação), Encerrar |
+| Memória e CPU | Quem mais gasta agora, com os ajudantes somados no app (as abas do Chrome contam como Chrome) | Sair / Encerrar |
+| Inicialização | LaunchAgents/Daemons; marca os quebrados (programa apagado) | Desligar/Religar os do seu usuário |
+| Exceções | Apps, programas e serviços que o Faxina nunca mostra nem fecha (botão direito → *Nunca mexer em…*) | — |
+
+**Segurança**
+- Fechar app é sempre o pedido normal de sair (⌘Q): se tiver algo sem salvar, o próprio app pergunta.
+  Se ele não fechar em 10 s, aparece *Forçar…*, que pede confirmação.
+- Encerrar processo manda SIGTERM. Se ele não sair em 3 s, aparece *Forçar…*.
+- Processos do macOS (`/System`, `/usr/libexec`, `/usr/sbin`…) e de outros usuários nunca aparecem.
+- Itens de inicialização globais e do sistema só aparecem para consulta.
+- Toda ação fica registrada em `~/Library/Logs/Faxina/faxina.log`.
+
+**Como ele sabe que um app está "sem janela":** conta só as janelas que pertencem a alguma mesa, inclusive as minimizadas.
+As janelas "fantasma" que os apps guardam fora da tela não contam. Apps ocultos (⌘H) não entram na lista.
+
+### Compilar e instalar
+
+```bash
+cd Faxina
+./build.sh install     # instala em ~/Applications/Utensílios e abre
+```
+
+### Diagnóstico
+
+```bash
+F=Faxina/build/Faxina.app/Contents/MacOS/Faxina
+$F --list                      # todas as seções em texto
+$F --selftest <NomeDoApp> <porta>   # fecha um app sem janela e um servidor pelos mesmos caminhos dos botões
+$F --snapshot <pasta>          # desenha cada seção em PNG (fora da tela)
+```
+
