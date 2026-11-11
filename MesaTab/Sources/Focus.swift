@@ -2,11 +2,11 @@ import AppKit
 
 enum Focus {
     /// Ativa o app escolhido trazendo a janela dele que está nesta mesa.
-    static func activate(_ entry: SpaceApp) {
-        let app = entry.app
+    static func activate(_ item: SwitcherItem) {
+        let app = item.app
         if app.isHidden { app.unhide() }
 
-        guard let windowID = entry.windowIDs.first else {
+        guard let windowID = item.windowID else {
             app.activate()
             return
         }
@@ -18,18 +18,9 @@ enum Focus {
             app.activate()
         }
 
-        if let window = axWindow(pid: app.processIdentifier, windowID: windowID) {
+        if let window = AXHelper.window(pid: app.processIdentifier, id: windowID) {
             AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         }
-    }
-
-    private static func axWindow(pid: pid_t, windowID: CGWindowID) -> AXUIElement? {
-        let axApp = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(axApp, 0.3)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement] else { return nil }
-        return windows.first { PrivateAPI.windowID(of: $0) == windowID }
     }
 }

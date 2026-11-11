@@ -11,10 +11,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var signalSources: [DispatchSourceSignal] = []
 
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private lazy var permissionItem = NSMenuItem(title: "Abrir ajustes de Acessibilidade…", action: #selector(openAccessibilitySettings), keyEquivalent: "")
-    private lazy var loginItem = NSMenuItem(title: "Abrir ao iniciar o Mac", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+    private lazy var accessibilityItem = menuItem("Abrir ajustes de Acessibilidade…", #selector(openAccessibilitySettings))
+    private lazy var separateItem = menuItem("Mostrar cada janela separada", #selector(toggleSeparateWindows))
+    private lazy var previewsItem = menuItem("Mostrar prévia das janelas", #selector(togglePreviews))
+    private lazy var screenRecordingItem = menuItem("Liberar Gravação de Tela para as prévias…", #selector(requestScreenRecording))
+    private lazy var loginItem = menuItem("Abrir ao iniciar o Mac", #selector(toggleLaunchAtLogin))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Settings.registerDefaults()
+        AXHelper.configureTimeout()
         setupStatusItem()
         setupSignalHandlers()
         enableLaunchAtLoginOnFirstRun()
@@ -49,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keyTap = tap
         // Só desliga o ⌘+Tab do macOS depois que o nosso já está funcionando.
         PrivateAPI.setNativeCommandTab(enabled: false)
+        askScreenRecordingOnce()
         return true
     }
 
@@ -62,6 +68,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             source.resume()
             signalSources.append(source)
         }
+    }
+
+    // MARK: - Gravação de Tela (só para as prévias)
+
+    /// Pede a permissão uma única vez, se as prévias estiverem ligadas.
+    private func askScreenRecordingOnce() {
+        let key = "screenRecordingAsked"
+        guard Settings.separateWindows, Settings.showPreviews, !ThumbnailStore.hasPermission,
+              !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        CGRequestScreenCaptureAccess()
+    }
+
+    @objc private func requestScreenRecording() {
+        if !CGRequestScreenCaptureAccess(),
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func toggleSeparateWindows() {
+        Settings.separateWindows.toggle()
+        refreshMenu()
+    }
+
+    @objc private func togglePreviews() {
+        Settings.showPreviews.toggle()
+        if Settings.showPreviews && !ThumbnailStore.hasPermission { requestScreenRecording() }
+        refreshMenu()
     }
 
     // MARK: - Abrir ao iniciar
@@ -88,6 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Menu na barra
 
+    private func menuItem(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let image = NSImage(systemSymbolName: "square.on.square", accessibilityDescription: "MesaTab")
@@ -96,11 +137,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let menu = NSMenu()
         menu.delegate = self
+        menu.autoenablesItems = false
         statusLine.isEnabled = false
-        permissionItem.target = self
-        loginItem.target = self
         menu.addItem(statusLine)
-        menu.addItem(permissionItem)
+        menu.addItem(accessibilityItem)
+        menu.addItem(.separator())
+        menu.addItem(separateItem)
+        menu.addItem(previewsItem)
+        menu.addItem(screenRecordingItem)
         menu.addItem(.separator())
         menu.addItem(loginItem)
         menu.addItem(.separator())
@@ -117,7 +161,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refreshMenu() {
         let running = keyTap != nil
         statusLine.title = running ? "Ativo: ⌘+Tab mostra só esta mesa" : "Aguardando permissão de Acessibilidade"
-        permissionItem.isHidden = running
+        accessibilityItem.isHidden = running
+        separateItem.state = Settings.separateWindows ? .on : .off
+        previewsItem.state = Settings.showPreviews ? .on : .off
+        previewsItem.isEnabled = Settings.separateWindows
+        screenRecordingItem.isHidden = !(Settings.separateWindows && Settings.showPreviews) || ThumbnailStore.hasPermission
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 

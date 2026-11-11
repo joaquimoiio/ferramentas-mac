@@ -1,50 +1,97 @@
 import AppKit
 
-struct SpaceApp {
+struct WindowInfo {
+    let pid: pid_t
+    let id: CGWindowID
+    let bounds: CGRect
+    let name: String?
+}
+
+/// Uma entrada do ⌘+Tab: uma janela (modo por janela) ou um app (modo por app).
+struct SwitcherItem {
     let app: NSRunningApplication
-    /// Janelas do app na mesa atual, da mais à frente para a mais atrás.
+    /// Janelas na mesa atual; a primeira é a que recebe o foco.
     let windowIDs: [CGWindowID]
+    let title: String
+    /// Tamanho da janela em pontos (zero no modo por app).
+    let size: CGSize
+
+    var windowID: CGWindowID? { windowIDs.first }
 }
 
 enum WindowLister {
-    /// Apps que têm janelas visíveis na mesa atual, do uso mais recente para o mais antigo.
-    /// Não precisa de Gravação de Tela: lê só dono, camada e tamanho das janelas, nunca títulos ou conteúdo.
-    static func appsOnCurrentSpace(mru: [pid_t]) -> [SpaceApp] {
+    /// Janelas visíveis na mesa atual, da mais à frente para a mais atrás.
+    /// Sem Gravação de Tela, o macOS não informa os títulos aqui (eles vêm da Acessibilidade).
+    static func windowsOnCurrentSpace() -> [WindowInfo] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
-
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        var order: [pid_t] = []
-        var windows: [pid_t: [CGWindowID]] = [:]
 
-        for window in info {
+        return info.compactMap { window in
             guard (window[kCGWindowLayer as String] as? Int) == 0,
                   let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != ownPID,
-                  let windowID = window[kCGWindowNumber as String] as? CGWindowID else { continue }
-            if let alpha = window[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
-            if let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-               let rect = CGRect(dictionaryRepresentation: bounds),
-               rect.width < 60 || rect.height < 40 { continue }
-            if windows[pid] == nil {
-                order.append(pid)
-                windows[pid] = []
+                  let id = window[kCGWindowNumber as String] as? CGWindowID,
+                  let boundsDict = window[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict),
+                  bounds.width >= 60, bounds.height >= 40 else { return nil }
+            if let alpha = window[kCGWindowAlpha as String] as? Double, alpha < 0.05 { return nil }
+            return WindowInfo(pid: pid, id: id, bounds: bounds, name: window[kCGWindowName as String] as? String)
+        }
+    }
+
+    static func items(separateWindows: Bool, mru: [pid_t]) -> [SwitcherItem] {
+        let windows = windowsOnCurrentSpace()
+        var apps: [pid_t: NSRunningApplication] = [:]
+        for window in windows where apps[window.pid] == nil {
+            if let app = NSRunningApplication(processIdentifier: window.pid),
+               app.activationPolicy == .regular, !app.isTerminated {
+                apps[window.pid] = app
             }
-            windows[pid]?.append(windowID)
         }
+        let valid = windows.filter { apps[$0.pid] != nil }
+        return separateWindows
+            ? windowItems(valid, apps: apps, frontmost: mru.first)
+            : appItems(valid, apps: apps, mru: mru)
+    }
 
-        let apps: [SpaceApp] = order.compactMap { pid in
-            guard let app = NSRunningApplication(processIdentifier: pid),
-                  app.activationPolicy == .regular, !app.isTerminated else { return nil }
-            return SpaceApp(app: app, windowIDs: windows[pid] ?? [])
+    private static func windowItems(_ windows: [WindowInfo], apps: [pid_t: NSRunningApplication], frontmost: pid_t?) -> [SwitcherItem] {
+        var axTitles: [pid_t: [CGWindowID: String]] = [:]
+        var items: [SwitcherItem] = windows.compactMap { window in
+            guard let app = apps[window.pid] else { return nil }
+            var title = window.name ?? ""
+            if title.isEmpty {
+                if axTitles[window.pid] == nil { axTitles[window.pid] = AXHelper.titles(pid: window.pid) }
+                title = axTitles[window.pid]?[window.id] ?? ""
+            }
+            if title.isEmpty { title = app.localizedName ?? "" }
+            return SwitcherItem(app: app, windowIDs: [window.id], title: title, size: window.bounds.size)
         }
+        // A janela em foco sempre primeiro, para ⌘+Tab ir direto à anterior.
+        if let frontmost, let index = items.firstIndex(where: { $0.app.processIdentifier == frontmost }), index > 0 {
+            items.insert(items.remove(at: index), at: 0)
+        }
+        return items
+    }
 
+    private static func appItems(_ windows: [WindowInfo], apps: [pid_t: NSRunningApplication], mru: [pid_t]) -> [SwitcherItem] {
+        var order: [pid_t] = []
+        var windowIDs: [pid_t: [CGWindowID]] = [:]
+        for window in windows {
+            if windowIDs[window.pid] == nil { order.append(window.pid) }
+            windowIDs[window.pid, default: []].append(window.id)
+        }
         var rank: [pid_t: Int] = [:]
         for (index, pid) in mru.enumerated() where rank[pid] == nil { rank[pid] = index }
 
-        return apps.enumerated().sorted { lhs, rhs in
-            let left = rank[lhs.element.app.processIdentifier] ?? Int.max
-            let right = rank[rhs.element.app.processIdentifier] ?? Int.max
+        let sorted = order.enumerated().sorted { lhs, rhs in
+            let left = rank[lhs.element] ?? Int.max
+            let right = rank[rhs.element] ?? Int.max
             return left != right ? left < right : lhs.offset < rhs.offset
         }.map(\.element)
+
+        return sorted.compactMap { pid in
+            guard let app = apps[pid] else { return nil }
+            return SwitcherItem(app: app, windowIDs: windowIDs[pid] ?? [], title: app.localizedName ?? "", size: .zero)
+        }
     }
 }

@@ -1,6 +1,6 @@
 import AppKit
 
-/// Painel flutuante parecido com o ⌘+Tab do macOS: só ícones, nome do app selecionado embaixo.
+/// Painel flutuante com os cartões das janelas (ou apps) da mesa atual.
 @MainActor
 final class SwitcherPanel: NSPanel {
     let switcherView = SwitcherView()
@@ -21,7 +21,7 @@ final class SwitcherPanel: NSPanel {
         background.material = .hudWindow
         background.blendingMode = .behindWindow
         background.state = .active
-        background.maskImage = Self.roundedMask(radius: 22)
+        background.maskImage = Self.roundedMask(radius: 20)
         contentView = background
         background.addSubview(switcherView)
     }
@@ -29,15 +29,16 @@ final class SwitcherPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    func show(apps: [NSRunningApplication], selected: Int) {
+    func show(items: [SwitcherItem], selected: Int, previews: Bool, wideCards: Bool) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
-        switcherView.configure(apps: apps, selected: selected, maxWidth: screen.visibleFrame.width - 80)
+        let maxSize = NSSize(width: screen.visibleFrame.width - 120, height: screen.visibleFrame.height - 120)
+        switcherView.configure(items: items, selected: selected, previews: previews, wideCards: wideCards, maxSize: maxSize)
         let size = switcherView.frame.size
         background.frame = NSRect(origin: .zero, size: size)
         switcherView.setFrameOrigin(.zero)
-        let origin = NSPoint(x: (screen.frame.midX - size.width / 2).rounded(),
-                             y: (screen.frame.midY - size.height / 2).rounded())
+        let origin = NSPoint(x: (screen.visibleFrame.midX - size.width / 2).rounded(),
+                             y: (screen.visibleFrame.midY - size.height / 2).rounded())
         setFrame(NSRect(origin: origin, size: size), display: true)
         invalidateShadow()
         orderFrontRegardless()
@@ -60,64 +61,145 @@ final class SwitcherPanel: NSPanel {
 final class SwitcherView: NSView {
     var onHover: ((Int) -> Void)?
     var onClick: ((Int) -> Void)?
-    var selected = 0 { didSet { needsDisplay = true } }
+    var thumbnail: ((CGWindowID) -> CGImage?)?
+    var selected = 0 { didSet { if oldValue != selected { needsDisplay = true } } }
 
-    private var apps: [NSRunningApplication] = []
-    private var iconSize: CGFloat = 96
-    private let outer: CGFloat = 16
-    private let cellPadding: CGFloat = 10
-    private let spacing: CGFloat = 4
-    private let labelHeight: CGFloat = 24
-    private var cell: CGFloat { iconSize + cellPadding * 2 }
+    private var items: [SwitcherItem] = []
+    private var cardFrames: [NSRect] = []
+    private var previewHeight: CGFloat = 140
+    private var usePreviews = false
+    private var wideCards = false
 
-    func configure(apps: [NSRunningApplication], selected: Int, maxWidth: CGFloat) {
-        self.apps = apps
+    private let outer: CGFloat = 14
+    private let spacing: CGFloat = 8
+    private let pad: CGFloat = 8
+    private let titleHeight: CGFloat = 20
+
+    override var isFlipped: Bool { true }
+
+    func configure(items: [SwitcherItem], selected: Int, previews: Bool, wideCards: Bool, maxSize: NSSize) {
+        self.items = items
         self.selected = selected
-        let count = CGFloat(max(apps.count, 1))
-        iconSize = 96
-        let needed = count * cell + (count - 1) * spacing + outer * 2
-        if needed > maxWidth {
-            iconSize = max(28, floor((maxWidth - outer * 2 - (count - 1) * spacing) / count - cellPadding * 2))
+        self.usePreviews = previews
+        self.wideCards = wideCards
+
+        // Diminui os cartões até caberem na tela (várias linhas se precisar).
+        var height: CGFloat = previews ? 150 : 96
+        var layout = computeLayout(height: height, maxWidth: maxSize.width)
+        while layout.size.height > maxSize.height && height > 48 {
+            height = floor(height * 0.85)
+            layout = computeLayout(height: height, maxWidth: maxSize.width)
         }
-        setFrameSize(NSSize(width: count * cell + (count - 1) * spacing + outer * 2,
-                            height: outer + cell + 4 + labelHeight + outer * 0.5))
+        previewHeight = height
+        cardFrames = layout.frames
+        setFrameSize(layout.size)
         needsDisplay = true
     }
 
-    private func cellRect(_ index: Int) -> NSRect {
-        NSRect(x: outer + CGFloat(index) * (cell + spacing), y: outer * 0.5 + labelHeight + 4, width: cell, height: cell)
+    private func computeLayout(height: CGFloat, maxWidth: CGFloat) -> (frames: [NSRect], size: NSSize) {
+        let cardHeight = pad + height + 4 + titleHeight + pad * 0.5
+        let widths: [CGFloat] = items.map { item in
+            let preview: CGFloat
+            if usePreviews, item.size.width > 0, item.size.height > 0 {
+                preview = min(max(height * item.size.width / item.size.height, height * 0.8), height * 1.9)
+            } else {
+                preview = wideCards ? height * 1.5 : height
+            }
+            return preview + pad * 2
+        }
+
+        let maxRow = maxWidth - outer * 2
+        var rows: [[Int]] = [[]]
+        var rowWidth: CGFloat = 0
+        for (index, width) in widths.enumerated() {
+            if rows[rows.count - 1].isEmpty {
+                rows[rows.count - 1].append(index)
+                rowWidth = width
+            } else if rowWidth + spacing + width > maxRow {
+                rows.append([index])
+                rowWidth = width
+            } else {
+                rows[rows.count - 1].append(index)
+                rowWidth += spacing + width
+            }
+        }
+
+        let rowWidths = rows.map { row in row.reduce(0) { $0 + widths[$1] } + CGFloat(max(row.count - 1, 0)) * spacing }
+        let contentWidth = rowWidths.max() ?? 0
+        var frames = [NSRect](repeating: .zero, count: items.count)
+        for (rowIndex, row) in rows.enumerated() {
+            var x = outer + (contentWidth - rowWidths[rowIndex]) / 2
+            let y = outer + CGFloat(rowIndex) * (cardHeight + spacing)
+            for index in row {
+                frames[index] = NSRect(x: x, y: y, width: widths[index], height: cardHeight)
+                x += widths[index] + spacing
+            }
+        }
+        let size = NSSize(width: contentWidth + outer * 2,
+                          height: CGFloat(rows.count) * cardHeight + CGFloat(rows.count - 1) * spacing + outer * 2)
+        return (frames, size)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        for (index, app) in apps.enumerated() {
-            let rect = cellRect(index)
+        for (index, item) in items.enumerated() where cardFrames.indices.contains(index) {
+            let card = cardFrames[index]
             if index == selected {
-                NSColor.labelColor.withAlphaComponent(0.16).setFill()
-                NSBezierPath(roundedRect: rect, xRadius: 14, yRadius: 14).fill()
+                NSColor.controlAccentColor.withAlphaComponent(0.30).setFill()
+                NSBezierPath(roundedRect: card, xRadius: 12, yRadius: 12).fill()
             }
-            app.icon?.draw(in: rect.insetBy(dx: cellPadding, dy: cellPadding))
-        }
 
-        guard apps.indices.contains(selected) else { return }
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
-        style.lineBreakMode = .byTruncatingTail
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
-            .foregroundColor: NSColor.labelColor,
-            .paragraphStyle: style,
-        ]
-        let selectedRect = cellRect(selected)
-        let width = min(max(cell * 2.2, 160), bounds.width - outer)
-        let x = min(max(selectedRect.midX - width / 2, outer / 2), bounds.width - outer / 2 - width)
-        let name = apps[selected].localizedName ?? ""
-        (name as NSString).draw(with: NSRect(x: x, y: outer * 0.5, width: width, height: labelHeight),
-                                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                attributes: attributes)
+            let previewRect = NSRect(x: card.minX + pad, y: card.minY + pad, width: card.width - pad * 2, height: previewHeight)
+            var drewPreview = false
+            if usePreviews, let id = item.windowID, let image = thumbnail?(id) {
+                let fit = aspectFit(CGSize(width: image.width, height: image.height), in: previewRect)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(roundedRect: fit, xRadius: 6, yRadius: 6).addClip()
+                NSImage(cgImage: image, size: fit.size).draw(in: fit, from: .zero, operation: .sourceOver, fraction: 1,
+                                                             respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+                NSGraphicsContext.restoreGraphicsState()
+                drewPreview = true
+            }
+            if !drewPreview {
+                if usePreviews {
+                    NSColor.labelColor.withAlphaComponent(0.06).setFill()
+                    NSBezierPath(roundedRect: previewRect, xRadius: 8, yRadius: 8).fill()
+                }
+                let side = min(previewRect.width, previewRect.height) * (usePreviews ? 0.5 : 1.0)
+                let iconRect = NSRect(x: previewRect.midX - side / 2, y: previewRect.midY - side / 2, width: side, height: side)
+                item.app.icon?.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+
+            // Linha do título: ícone pequeno + nome da janela.
+            let titleY = previewRect.maxY + 4
+            var textX = card.minX + pad
+            if usePreviews {
+                let iconSize: CGFloat = 16
+                item.app.icon?.draw(in: NSRect(x: textX, y: titleY + (titleHeight - iconSize) / 2, width: iconSize, height: iconSize),
+                                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                textX += iconSize + 5
+            }
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            style.alignment = usePreviews ? .left : .center
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 12, weight: index == selected ? .semibold : .regular),
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: style,
+            ]
+            (item.title as NSString).draw(with: NSRect(x: textX, y: titleY + 2, width: card.maxX - pad - textX, height: titleHeight - 2),
+                                          options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+        }
+    }
+
+    private func aspectFit(_ size: CGSize, in rect: NSRect) -> NSRect {
+        guard size.width > 0, size.height > 0 else { return rect }
+        let scale = min(rect.width / size.width, rect.height / size.height)
+        let fitted = CGSize(width: size.width * scale, height: size.height * scale)
+        return NSRect(x: rect.midX - fitted.width / 2, y: rect.midY - fitted.height / 2, width: fitted.width, height: fitted.height)
     }
 
     private func index(at point: NSPoint) -> Int? {
-        apps.indices.first { cellRect($0).contains(point) }
+        cardFrames.indices.first { cardFrames[$0].contains(point) }
     }
 
     override func updateTrackingAreas() {

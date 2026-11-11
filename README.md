@@ -7,7 +7,7 @@ Os apps instalados ficam em `~/Applications/Utensílios` (com um atalho em `~/Ut
 
 | Ferramenta | O que faz | Origem |
 |---|---|---|
-| [MesaTab](MesaTab/) | ⌘+Tab que mostra só os apps da mesa (Space) atual | feito aqui |
+| [MesaTab](MesaTab/) | ⌘+Tab que mostra só as janelas da mesa (Space) atual, com prévia | feito aqui |
 | [LinearMouse](https://linearmouse.app) | Ajustes de mouse (rolagem, aceleração, botões) | terceiros |
 
 > Por que `~/Applications/Utensílios` e não `~/Utensílios`? Alguns apps (como o LinearMouse)
@@ -15,12 +15,23 @@ Os apps instalados ficam em `~/Applications/Utensílios` (com um atalho em `~/Ut
 
 ## MesaTab
 
-Substitui o ⌘+Tab do macOS por um que mostra **só os apps com janela na mesa atual**.
-Ao trocar de app, ele traz a janela daquela mesa, sem pular para outra mesa.
+Substitui o ⌘+Tab do macOS por um que mostra **só as janelas da mesa atual**.
+Ao trocar, ele traz a janela daquela mesa, sem pular para outra mesa.
 
-- Pede só **Acessibilidade** (para capturar o ⌘+Tab e focar janelas).
-- **Não** pede Gravação de Tela: não tira foto nem lê o conteúdo das janelas, só sabe de qual app cada janela é.
-- Não acessa a internet.
+- **Uma entrada por janela**: duas janelas do Chrome aparecem como dois cartões, com o título de cada uma.
+  Dá para voltar a agrupar por app no menu (*Mostrar cada janela separada*).
+- **Prévia das janelas** (opcional): mostra o que está em cada janela. Só aparecem janelas da mesa atual,
+  então nada da outra mesa vaza se você abrir o ⌘+Tab compartilhando a tela.
+
+### Permissões
+
+| Permissão | Para quê | Obrigatória? |
+|---|---|---|
+| Acessibilidade | Capturar o ⌘+Tab, ler o título das janelas e focar a janela certa | Sim |
+| Gravação de Tela | Só para as prévias. Sem ela, os cartões mostram o ícone do app | Não |
+
+As prévias ficam só na memória do MesaTab: nada é salvo em disco nem enviado para fora (o app não acessa a internet).
+Para desligar, desmarque *Mostrar prévia das janelas* no menu e remova o MesaTab de Gravação de Tela nos Ajustes.
 
 ### Atalhos
 
@@ -28,7 +39,7 @@ Ao trocar de app, ele traz a janela daquela mesa, sem pular para outra mesa.
 |---|---|
 | ⌘+Tab / ⌘+⇧+Tab | Próximo / anterior |
 | ← / → | Navegar |
-| Soltar ⌘ ou Enter | Trocar para o app |
+| Soltar ⌘ ou Enter | Trocar para a janela |
 | Esc | Cancelar |
 | Q / H (com ⌘ segurado) | Fechar / ocultar o app selecionado |
 
@@ -55,5 +66,5 @@ Se ele fechar de forma inesperada, abra de novo, ou restaure o original com:
 
 ### Limitações
 
-- Apps ocultos (⌘+H) ou minimizados não aparecem, porque não têm janela visível na mesa.
+- Janelas minimizadas e apps ocultos (⌘+H) não aparecem, porque não estão visíveis na mesa.
 - Em campos de senha o macOS bloqueia a captura de teclado, então o ⌘+Tab não funciona ali.

@@ -1,13 +1,15 @@
 import AppKit
 
 // Utilitários de linha de comando (úteis para depurar):
-//   MesaTab --list     lista os apps com janelas na mesa atual
+//   MesaTab --list     lista as janelas da mesa atual (--list --apps agrupa por app)
 //   MesaTab --restore  devolve o ⌘+Tab original do macOS (caso o MesaTab tenha fechado de forma inesperada)
 let arguments = CommandLine.arguments
 
 if arguments.contains("--list") {
-    for entry in WindowLister.appsOnCurrentSpace(mru: []) {
-        print("\(entry.app.localizedName ?? "?")\tpid=\(entry.app.processIdentifier)\tjanelas=\(entry.windowIDs.count)")
+    let separate = !arguments.contains("--apps")
+    for item in WindowLister.items(separateWindows: separate, mru: []) {
+        let size = separate ? "\t\(Int(item.size.width))x\(Int(item.size.height))" : "\tjanelas=\(item.windowIDs.count)"
+        print("\(item.app.localizedName ?? "?")\t\(item.title)\(size)")
     }
     exit(0)
 }

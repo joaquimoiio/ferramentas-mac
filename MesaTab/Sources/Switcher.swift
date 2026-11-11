@@ -4,10 +4,11 @@ import AppKit
 @MainActor
 final class Switcher {
     private(set) var isActive = false
-    private var entries: [SpaceApp] = []
+    private var items: [SwitcherItem] = []
     private var selected = 0
     private var pendingShow: DispatchWorkItem?
     private let mru: MRUTracker
+    private let thumbnails = ThumbnailStore()
 
     private lazy var panel: SwitcherPanel = {
         let panel = SwitcherPanel()
@@ -16,19 +17,38 @@ final class Switcher {
             self?.select(index)
             self?.confirm()
         }
+        panel.switcherView.thumbnail = { [weak self] id in self?.thumbnails.images[id] }
         return panel
     }()
 
     init(mru: MRUTracker) {
         self.mru = mru
+        thumbnails.onUpdate = { [weak self] in
+            guard let self, self.isActive, self.panel.isVisible else { return }
+            self.panel.switcherView.needsDisplay = true
+        }
+    }
+
+    private var previewsEnabled: Bool {
+        Settings.separateWindows && Settings.showPreviews && ThumbnailStore.hasPermission
     }
 
     func begin(reverse: Bool) {
         if let front = NSWorkspace.shared.frontmostApplication { mru.touch(front.processIdentifier) }
-        entries = WindowLister.appsOnCurrentSpace(mru: mru.pids)
-        guard !entries.isEmpty else { return }
+        items = WindowLister.items(separateWindows: Settings.separateWindows, mru: mru.pids)
+        guard !items.isEmpty else { return }
         isActive = true
-        selected = entries.count > 1 ? (reverse ? entries.count - 1 : 1) : 0
+        selected = items.count > 1 ? (reverse ? items.count - 1 : 1) : 0
+
+        if previewsEnabled {
+            // A janela selecionada primeiro, para a prévia dela aparecer antes.
+            var ids = items.compactMap(\.windowID)
+            if let current = items[selected].windowID {
+                ids.removeAll { $0 == current }
+                ids.insert(current, at: 0)
+            }
+            thumbnails.refresh(ids)
+        }
 
         // Igual ao macOS: um ⌘+Tab rápido troca sem mostrar o painel.
         let work = DispatchWorkItem { [weak self] in
@@ -39,22 +59,22 @@ final class Switcher {
     }
 
     func step(_ delta: Int) {
-        guard isActive, !entries.isEmpty else { return }
-        selected = (selected + delta + entries.count) % entries.count
+        guard isActive, !items.isEmpty else { return }
+        selected = (selected + delta + items.count) % items.count
         showPanel()
     }
 
     func select(_ index: Int) {
-        guard isActive, entries.indices.contains(index) else { return }
+        guard isActive, items.indices.contains(index) else { return }
         selected = index
         panel.switcherView.selected = index
     }
 
     func confirm() {
         guard isActive else { return }
-        let entry = entries.indices.contains(selected) ? entries[selected] : nil
+        let item = items.indices.contains(selected) ? items[selected] : nil
         finish()
-        if let entry { Focus.activate(entry) }
+        if let item { Focus.activate(item) }
     }
 
     func cancel() {
@@ -63,23 +83,25 @@ final class Switcher {
 
     /// ⌘+Tab+Q fecha o app selecionado, como no macOS.
     func quitSelected() {
-        guard isActive, entries.indices.contains(selected) else { return }
-        entries[selected].app.terminate()
-        removeSelected()
+        guard isActive, items.indices.contains(selected) else { return }
+        let app = items[selected].app
+        app.terminate()
+        removeItems(of: app)
     }
 
     /// ⌘+Tab+H oculta o app selecionado, como no macOS.
     func hideSelected() {
-        guard isActive, entries.indices.contains(selected) else { return }
-        entries[selected].app.hide()
-        removeSelected()
+        guard isActive, items.indices.contains(selected) else { return }
+        let app = items[selected].app
+        app.hide()
+        removeItems(of: app)
     }
 
-    private func removeSelected() {
-        entries.remove(at: selected)
-        guard !entries.isEmpty else { return finish() }
-        selected = min(selected, entries.count - 1)
-        if panel.isVisible { panel.show(apps: entries.map(\.app), selected: selected) }
+    private func removeItems(of app: NSRunningApplication) {
+        items.removeAll { $0.app.processIdentifier == app.processIdentifier }
+        guard !items.isEmpty else { return finish() }
+        selected = min(selected, items.count - 1)
+        if panel.isVisible { presentPanel() }
     }
 
     private func showPanel() {
@@ -89,8 +111,12 @@ final class Switcher {
         if panel.isVisible {
             panel.switcherView.selected = selected
         } else {
-            panel.show(apps: entries.map(\.app), selected: selected)
+            presentPanel()
         }
+    }
+
+    private func presentPanel() {
+        panel.show(items: items, selected: selected, previews: previewsEnabled, wideCards: Settings.separateWindows)
     }
 
     private func finish() {
@@ -98,6 +124,6 @@ final class Switcher {
         pendingShow?.cancel()
         pendingShow = nil
         panel.orderOut(nil)
-        entries = []
+        items = []
     }
 }

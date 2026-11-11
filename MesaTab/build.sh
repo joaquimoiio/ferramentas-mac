@@ -23,7 +23,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 \
   -target "$(uname -m)-apple-macos14.0" \
-  -framework AppKit -framework ApplicationServices -framework ServiceManagement \
+  -framework AppKit -framework ApplicationServices -framework ServiceManagement -framework ScreenCaptureKit \
   Sources/*.swift -o "$APP/Contents/MacOS/$APP_NAME"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp "$BUILD_DIR/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
