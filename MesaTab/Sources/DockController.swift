@@ -36,20 +36,22 @@ final class DockController {
 
         let workspace = NSWorkspace.shared.notificationCenter
         let names: [Notification.Name] = [
-            NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didLaunchApplicationNotification,
-            NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didActivateApplicationNotification,
-            NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification,
+            NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+            NSWorkspace.didActivateApplicationNotification, NSWorkspace.didHideApplicationNotification,
+            NSWorkspace.didUnhideApplicationNotification,
         ]
         for name in names {
-            let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                // Na troca de mesa as janelas só aparecem na lista depois da animação.
-                let delay = note.name == NSWorkspace.activeSpaceDidChangeNotification ? 0.35 : 0.1
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                     MainActor.assumeIsolated { self?.refreshIfShown() }
                 }
             }
             observers.append((workspace, token))
         }
+        let spaceToken = workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.spaceDidChange() }
+        }
+        observers.append((workspace, spaceToken))
         let screenToken = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                  object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.placePanel() }
@@ -91,6 +93,42 @@ final class DockController {
         start()
     }
 
+    // MARK: - Troca de mesa
+
+    private var spaceChangeWork: DispatchWorkItem?
+
+    /// Ao trocar de mesa: o Dock desce na hora e, quando a animação da troca termina,
+    /// sobe de novo já atualizado se o mouse ainda estiver embaixo (ou se ele fica sempre visível).
+    private func spaceDidChange() {
+        let wasShown = isShown
+        if wasShown { hide() }
+        spaceChangeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isRunning else { return }
+                if !Settings.dockAutohide || (wasShown && self.mouseIsAtDock()) || self.mouseIsAtBottomEdge() {
+                    self.show()
+                }
+            }
+        }
+        spaceChangeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    /// Mouse na faixa onde o Dock fica (para quem estava com ele aberto ao trocar de mesa).
+    private func mouseIsAtDock() -> Bool {
+        guard let screen else { return false }
+        let mouse = NSEvent.mouseLocation
+        let height = panel.dockView.preferredSize.height
+        return mouse.y <= screen.frame.minY + height + 16 && screen.frame.contains(NSPoint(x: mouse.x, y: screen.frame.midY))
+    }
+
+    private func mouseIsAtBottomEdge() -> Bool {
+        guard let screen else { return false }
+        let mouse = NSEvent.mouseLocation
+        return mouse.y <= screen.frame.minY + 1 && mouse.x >= screen.frame.minX && mouse.x <= screen.frame.maxX
+    }
+
     // MARK: - Mostrar / esconder
 
     private func show(animated: Bool = true) {
@@ -102,13 +140,21 @@ final class DockController {
         statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollStatus() }
         }
-        panel.alphaValue = animated ? 0 : 1
+        let final = panel.frame
+        guard animated else {
+            panel.alphaValue = 1
+            panel.orderFrontRegardless()
+            return
+        }
+        // Sobe de baixo da tela.
+        panel.setFrame(final.offsetBy(dx: 0, dy: -(final.height + 8)), display: false)
+        panel.alphaValue = 0
         panel.orderFrontRegardless()
-        if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
-                panel.animator().alphaValue = 1
-            }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(final, display: true)
+            panel.animator().alphaValue = 1
         }
     }
 
@@ -118,8 +164,11 @@ final class DockController {
         statusTimer?.invalidate()
         statusTimer = nil
         tooltip.orderOut(nil)
+        let down = panel.frame.offsetBy(dx: 0, dy: -(panel.frame.height + 8))
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().setFrame(down, display: true)
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
