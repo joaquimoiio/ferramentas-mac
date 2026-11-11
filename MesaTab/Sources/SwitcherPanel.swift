@@ -29,11 +29,12 @@ final class SwitcherPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    func show(items: [SwitcherItem], selected: Int, previews: Bool, wideCards: Bool) {
+    func show(items: [SwitcherItem], selected: Int, previews: Bool, wideCards: Bool, maxColumns: Int) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
-        let maxSize = NSSize(width: screen.visibleFrame.width - 120, height: screen.visibleFrame.height - 120)
-        switcherView.configure(items: items, selected: selected, previews: previews, wideCards: wideCards, maxSize: maxSize)
+        let maxSize = NSSize(width: (screen.visibleFrame.width * 0.85).rounded(), height: (screen.visibleFrame.height * 0.85).rounded())
+        switcherView.configure(items: items, selected: selected, previews: previews, wideCards: wideCards,
+                               maxColumns: maxColumns, maxSize: maxSize)
         let size = switcherView.frame.size
         background.frame = NSRect(origin: .zero, size: size)
         switcherView.setFrameOrigin(.zero)
@@ -77,67 +78,46 @@ final class SwitcherView: NSView {
 
     override var isFlipped: Bool { true }
 
-    func configure(items: [SwitcherItem], selected: Int, previews: Bool, wideCards: Bool, maxSize: NSSize) {
+    /// Colunas da grade atual (usado pelas setas ↑ ↓).
+    private(set) var columns = 1
+
+    /// Grade dinâmica: linhas equilibradas (5 = 3+2, 7 = 4+3, 9 = 3+3+3) e cartões do mesmo tamanho,
+    /// maiores quando há poucas janelas e menores quando precisam caber na tela.
+    func configure(items: [SwitcherItem], selected: Int, previews: Bool, wideCards: Bool, maxColumns: Int, maxSize: NSSize) {
         self.items = items
         self.selected = selected
         self.usePreviews = previews
         self.wideCards = wideCards
 
-        // Diminui os cartões até caberem na tela (várias linhas se precisar).
-        var height: CGFloat = previews ? 150 : 96
-        var layout = computeLayout(height: height, maxWidth: maxSize.width)
-        while layout.size.height > maxSize.height && height > 48 {
-            height = floor(height * 0.85)
-            layout = computeLayout(height: height, maxWidth: maxSize.width)
+        let count = max(items.count, 1)
+        let rows = Int((Double(count) / Double(max(maxColumns, 1))).rounded(.up))
+        let columns = Int((Double(count) / Double(rows)).rounded(.up))
+        self.columns = columns
+
+        // Proporção e tamanho máximo da área de prévia de cada cartão.
+        let aspect: CGFloat = previews ? 1.6 : (wideCards ? 1.5 : 1.0)
+        let maxPreviewWidth: CGFloat = previews ? 340 : (wideCards ? 150 : 96)
+        let cols = CGFloat(columns), rowCount = CGFloat(rows)
+        let chrome = pad + 4 + titleHeight + pad * 0.5   // altura do cartão além da prévia
+
+        var previewWidth = min(maxPreviewWidth, (maxSize.width - outer * 2 - (cols - 1) * spacing) / cols - pad * 2)
+        let fitHeight = (maxSize.height - outer * 2 - (rowCount - 1) * spacing) / rowCount - chrome
+        previewWidth = floor(max(min(previewWidth, fitHeight * aspect), 60))
+        previewHeight = floor(previewWidth / aspect)
+
+        let cardSize = NSSize(width: previewWidth + pad * 2, height: previewHeight + chrome)
+        let contentWidth = cols * cardSize.width + (cols - 1) * spacing
+        cardFrames = items.indices.map { index in
+            let row = index / columns, column = index % columns
+            let inRow = CGFloat(min(columns, items.count - row * columns))
+            let rowWidth = inRow * cardSize.width + (inRow - 1) * spacing
+            let x = outer + (contentWidth - rowWidth) / 2 + CGFloat(column) * (cardSize.width + spacing)
+            let y = outer + CGFloat(row) * (cardSize.height + spacing)
+            return NSRect(origin: NSPoint(x: x, y: y), size: cardSize)
         }
-        previewHeight = height
-        cardFrames = layout.frames
-        setFrameSize(layout.size)
+        setFrameSize(NSSize(width: contentWidth + outer * 2,
+                            height: rowCount * cardSize.height + (rowCount - 1) * spacing + outer * 2))
         needsDisplay = true
-    }
-
-    private func computeLayout(height: CGFloat, maxWidth: CGFloat) -> (frames: [NSRect], size: NSSize) {
-        let cardHeight = pad + height + 4 + titleHeight + pad * 0.5
-        let widths: [CGFloat] = items.map { item in
-            let preview: CGFloat
-            if usePreviews, item.size.width > 0, item.size.height > 0 {
-                preview = min(max(height * item.size.width / item.size.height, height * 0.8), height * 1.9)
-            } else {
-                preview = wideCards ? height * 1.5 : height
-            }
-            return preview + pad * 2
-        }
-
-        let maxRow = maxWidth - outer * 2
-        var rows: [[Int]] = [[]]
-        var rowWidth: CGFloat = 0
-        for (index, width) in widths.enumerated() {
-            if rows[rows.count - 1].isEmpty {
-                rows[rows.count - 1].append(index)
-                rowWidth = width
-            } else if rowWidth + spacing + width > maxRow {
-                rows.append([index])
-                rowWidth = width
-            } else {
-                rows[rows.count - 1].append(index)
-                rowWidth += spacing + width
-            }
-        }
-
-        let rowWidths = rows.map { row in row.reduce(0) { $0 + widths[$1] } + CGFloat(max(row.count - 1, 0)) * spacing }
-        let contentWidth = rowWidths.max() ?? 0
-        var frames = [NSRect](repeating: .zero, count: items.count)
-        for (rowIndex, row) in rows.enumerated() {
-            var x = outer + (contentWidth - rowWidths[rowIndex]) / 2
-            let y = outer + CGFloat(rowIndex) * (cardHeight + spacing)
-            for index in row {
-                frames[index] = NSRect(x: x, y: y, width: widths[index], height: cardHeight)
-                x += widths[index] + spacing
-            }
-        }
-        let size = NSSize(width: contentWidth + outer * 2,
-                          height: CGFloat(rows.count) * cardHeight + CGFloat(rows.count - 1) * spacing + outer * 2)
-        return (frames, size)
     }
 
     override func draw(_ dirtyRect: NSRect) {

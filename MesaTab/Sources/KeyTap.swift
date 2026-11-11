@@ -7,6 +7,8 @@ private enum KeyCode {
     static let keypadEnter: Int64 = 76
     static let left: Int64 = 123
     static let right: Int64 = 124
+    static let down: Int64 = 125
+    static let up: Int64 = 126
     static let q: Int64 = 12
     static let h: Int64 = 4
 }
@@ -77,6 +79,8 @@ final class KeyTap {
             case KeyCode.escape: switcher.cancel()
             case KeyCode.left: switcher.step(-1)
             case KeyCode.right: switcher.step(1)
+            case KeyCode.up: switcher.stepRow(-1)
+            case KeyCode.down: switcher.stepRow(1)
             case KeyCode.returnKey, KeyCode.keypadEnter: switcher.confirm()
             case KeyCode.q: switcher.quitSelected()
             case KeyCode.h: switcher.hideSelected()

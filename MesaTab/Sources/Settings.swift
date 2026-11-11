@@ -8,7 +8,14 @@ enum Settings {
         defaults.register(defaults: [
             "separateWindows": true,
             "showPreviews": true,
+            "maxPerRow": 4,
         ])
+    }
+
+    /// Máximo de cartões por linha no modo por janela (as linhas são equilibradas: 5 janelas = 3 + 2).
+    static var maxPerRow: Int {
+        get { min(max(defaults.integer(forKey: "maxPerRow"), 2), 8) }
+        set { defaults.set(newValue, forKey: "maxPerRow") }
     }
 
     /// Uma entrada por janela (true) ou uma por app (false).

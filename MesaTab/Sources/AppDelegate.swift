@@ -16,6 +16,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var previewsItem = menuItem("Mostrar prévia das janelas", #selector(togglePreviews))
     private lazy var screenRecordingItem = menuItem("Liberar Gravação de Tela para as prévias…", #selector(requestScreenRecording))
     private lazy var loginItem = menuItem("Abrir ao iniciar o Mac", #selector(toggleLaunchAtLogin))
+    private lazy var perRowItem: NSMenuItem = {
+        let item = NSMenuItem(title: "Janelas por linha", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for count in [3, 4, 5] {
+            let option = menuItem("Até \(count)", #selector(setMaxPerRow(_:)))
+            option.tag = count
+            submenu.addItem(option)
+        }
+        item.submenu = submenu
+        return item
+    }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.registerDefaults()
@@ -93,6 +105,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshMenu()
     }
 
+    @objc private func setMaxPerRow(_ sender: NSMenuItem) {
+        Settings.maxPerRow = sender.tag
+        refreshMenu()
+    }
+
     @objc private func togglePreviews() {
         Settings.showPreviews.toggle()
         if Settings.showPreviews && !ThumbnailStore.hasPermission { requestScreenRecording() }
@@ -145,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(separateItem)
         menu.addItem(previewsItem)
         menu.addItem(screenRecordingItem)
+        menu.addItem(perRowItem)
         menu.addItem(.separator())
         menu.addItem(loginItem)
         menu.addItem(.separator())
@@ -166,6 +184,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         previewsItem.state = Settings.showPreviews ? .on : .off
         previewsItem.isEnabled = Settings.separateWindows
         screenRecordingItem.isHidden = !(Settings.separateWindows && Settings.showPreviews) || ThumbnailStore.hasPermission
+        perRowItem.isEnabled = Settings.separateWindows
+        for option in perRowItem.submenu?.items ?? [] {
+            option.state = option.tag == Settings.maxPerRow ? .on : .off
+        }
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 

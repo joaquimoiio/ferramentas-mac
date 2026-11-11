@@ -34,7 +34,7 @@ final class ThumbnailStore {
 }
 
 enum ThumbnailCapture {
-    private static let maxPixelHeight: CGFloat = 420
+    private static let maxPixelHeight: CGFloat = 480
 
     static func capture(_ window: SCWindow) async -> CGImage? {
         let filter = SCContentFilter(desktopIndependentWindow: window)

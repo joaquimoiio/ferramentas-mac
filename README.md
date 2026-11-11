@@ -20,6 +20,8 @@ Ao trocar, ele traz a janela daquela mesa, sem pular para outra mesa.
 
 - **Uma entrada por janela**: duas janelas do Chrome aparecem como dois cartões, com o título de cada uma.
   Dá para voltar a agrupar por app no menu (*Mostrar cada janela separada*).
+- **Grade dinâmica**: as linhas se equilibram (5 janelas = 3 + 2, 7 = 4 + 3) e os cartões crescem quando há
+  poucas janelas. O máximo por linha (3, 4 ou 5) fica em *Janelas por linha* no menu.
 - **Prévia das janelas** (opcional): mostra o que está em cada janela. Só aparecem janelas da mesa atual,
   então nada da outra mesa vaza se você abrir o ⌘+Tab compartilhando a tela.
 
@@ -38,7 +40,7 @@ Para desligar, desmarque *Mostrar prévia das janelas* no menu e remova o MesaTa
 | Tecla | Ação |
 |---|---|
 | ⌘+Tab / ⌘+⇧+Tab | Próximo / anterior |
-| ← / → | Navegar |
+| ← → ↑ ↓ | Navegar (↑ ↓ trocam de linha) |
 | Soltar ⌘ ou Enter | Trocar para a janela |
 | Esc | Cancelar |
 | Q / H (com ⌘ segurado) | Fechar / ocultar o app selecionado |

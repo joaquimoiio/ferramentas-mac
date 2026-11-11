@@ -64,6 +64,15 @@ final class Switcher {
         showPanel()
     }
 
+    /// Setas ↑ ↓: muda de linha na grade, mantendo a coluna.
+    func stepRow(_ delta: Int) {
+        guard isActive, panel.isVisible else { return }
+        let target = selected + delta * panel.switcherView.columns
+        guard items.indices.contains(target) else { return }
+        selected = target
+        panel.switcherView.selected = target
+    }
+
     func select(_ index: Int) {
         guard isActive, items.indices.contains(index) else { return }
         selected = index
@@ -116,7 +125,10 @@ final class Switcher {
     }
 
     private func presentPanel() {
-        panel.show(items: items, selected: selected, previews: previewsEnabled, wideCards: Settings.separateWindows)
+        // No modo por app (só ícones) cabem mais por linha, como no ⌘+Tab do macOS.
+        let maxColumns = Settings.separateWindows ? Settings.maxPerRow : 8
+        panel.show(items: items, selected: selected, previews: previewsEnabled,
+                   wideCards: Settings.separateWindows, maxColumns: maxColumns)
     }
 
     private func finish() {
