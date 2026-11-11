@@ -12,23 +12,31 @@ final class ThumbnailStore {
     static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
 
     /// Atualiza as prévias, uma de cada vez (sem rajadas), na ordem pedida.
+    /// Quem chama já conferiu a permissão de Gravação de Tela.
     func refresh(_ windowIDs: [CGWindowID]) {
         task?.cancel()
         let wanted = Set(windowIDs)
         images = images.filter { wanted.contains($0.key) }
-        guard Self.hasPermission, !windowIDs.isEmpty else { return }
+        guard !windowIDs.isEmpty else { return }
         let ids = Array(windowIDs.prefix(24))
 
         task = Task { [weak self] in
+            let start = Diagnostics.now()
             guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
+            let listTime = Diagnostics.ms(since: start)
             var byID: [CGWindowID: SCWindow] = [:]
             for window in content.windows { byID[window.windowID] = window }
+            var captured = 0
+            var firstTime = ""
             for id in ids {
                 if Task.isCancelled { return }
                 guard let window = byID[id], let image = await ThumbnailCapture.capture(window) else { continue }
+                captured += 1
+                if firstTime.isEmpty { firstTime = Diagnostics.ms(since: start) }
                 self?.images[id] = image
                 self?.onUpdate?()
             }
+            Diagnostics.log("prévias: lista=\(listTime)ms primeira=\(firstTime)ms todas(\(captured))=\(Diagnostics.ms(since: start))ms")
         }
     }
 }

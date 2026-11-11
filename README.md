@@ -82,6 +82,21 @@ Se ele fechar de forma inesperada, abra de novo, ou restaure os originais com:
 ~/Applications/Utensílios/MesaTab.app/Contents/MacOS/MesaTab --restore
 ```
 
+### Diagnóstico
+
+```bash
+MesaTab=~/Applications/Utensílios/MesaTab.app/Contents/MacOS/MesaTab
+$MesaTab --bench          # velocidade de cada etapa da lista de janelas
+$MesaTab --selftest       # troca de mesa e volta, comparando o que cada método enxerga a cada 15 ms
+$MesaTab --selftest-tab   # dois ⌘+Tab simulados; tempos de lista, painel, prévias e foco
+```
+
+Os tempos de cada ⌘+Tab real ficam em `~/Library/Logs/MesaTab/perf.log` (só no seu Mac).
+
+**Por que a mesa é detectada pelo servidor de janelas e não pelo "que está na tela":** durante a animação
+da troca de mesa — e às vezes até segundos depois — o macOS informa janelas da mesa vizinha como "na tela".
+O MesaTab pergunta a qual mesa cada janela pertence (mesmo método do AltTab e do yabai).
+
 ### Limitações
 
 - No ⌘+Tab, janelas minimizadas e apps ocultos (⌘+H) não aparecem (no Dock da mesa, sim).

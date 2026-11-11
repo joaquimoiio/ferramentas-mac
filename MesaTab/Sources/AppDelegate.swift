@@ -54,7 +54,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         enableLaunchAtLoginOnFirstRun()
         startWhenAllowed()
         startDockIfEnabled()
+        // `MesaTab --selftest` pede ao app aberto (que tem Acessibilidade) para rodar o autoteste.
+        DistributedNotificationCenter.default().addObserver(forName: Diagnostics.selfTestNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.selfTest = SpaceSwitchSelfTest()
+                self?.selfTest?.run()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: CommandTabSelfTest.notification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { CommandTabSelfTest.run() }
+        }
     }
+
+    private var selfTest: SpaceSwitchSelfTest?
 
     func applicationWillTerminate(_ notification: Notification) {
         keyTap?.stop()

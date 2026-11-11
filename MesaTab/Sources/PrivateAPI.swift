@@ -28,6 +28,40 @@ enum PrivateAPI {
     private static let postEventRecordTo = symbol(["SLPSPostEventRecordTo"], as: PostEventRecordFn.self)
     private static let getProcessForPIDFn = symbol(["GetProcessForPID"], as: GetProcessForPIDFn.self)
 
+    // MARK: - Mesas (Spaces)
+
+    private typealias MainConnectionIDFn = @convention(c) () -> Int32
+    private typealias CopyManagedDisplaySpacesFn = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    private typealias CopyWindowsWithOptionsAndTagsFn = @convention(c) (Int32, UInt32, CFArray, UInt32, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>) -> Unmanaged<CFArray>?
+
+    private static let connection: Int32? = symbol(["SLSMainConnectionID", "CGSMainConnectionID"], as: MainConnectionIDFn.self).map { $0() }
+    private static let copyManagedDisplaySpaces = symbol(["SLSCopyManagedDisplaySpaces", "CGSCopyManagedDisplaySpaces"], as: CopyManagedDisplaySpacesFn.self)
+    private static let copyWindowsWithOptionsAndTags = symbol(["SLSCopyWindowsWithOptionsAndTags", "CGSCopyWindowsWithOptionsAndTags"], as: CopyWindowsWithOptionsAndTagsFn.self)
+
+    /// Mesas por monitor, como o macOS descreve ("Current Space", "Spaces"…).
+    static func managedDisplaySpaces() -> [NSDictionary]? {
+        guard let connection, let copyManagedDisplaySpaces else { return nil }
+        return copyManagedDisplaySpaces(connection)?.takeRetainedValue() as? [NSDictionary]
+    }
+
+    /// IDs das mesas que estão na frente agora (uma por monitor).
+    static func visibleSpaceIDs() -> [UInt64]? {
+        guard let displays = managedDisplaySpaces() else { return nil }
+        let ids = displays.compactMap { ($0["Current Space"] as? NSDictionary)?["id64"] as? UInt64 }
+        return ids.isEmpty ? nil : ids
+    }
+
+    /// Janelas que pertencem às mesas informadas (segundo o servidor de janelas, não pelo que aparece na tela).
+    static func windowIDs(inSpaces spaces: [UInt64]) -> Set<CGWindowID>? {
+        guard let connection, let copyWindowsWithOptionsAndTags, !spaces.isEmpty else { return nil }
+        var setTags: UInt64 = 0
+        var clearTags: UInt64 = 0
+        let spaceList = spaces.map { NSNumber(value: $0) } as CFArray
+        guard let result = copyWindowsWithOptionsAndTags(connection, 0, spaceList, 0x2, &setTags, &clearTags)?
+            .takeRetainedValue() as? [NSNumber] else { return nil }
+        return Set(result.map { CGWindowID($0.uint32Value) })
+    }
+
     /// Liga/desliga o ⌘+Tab e o ⌘+⇧+Tab originais do macOS (atalhos simbólicos 1 e 2).
     static func setNativeCommandTab(enabled: Bool) {
         guard let setSymbolicHotKeyEnabled else { return }

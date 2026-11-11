@@ -20,14 +20,21 @@ struct SwitcherItem {
 }
 
 enum WindowLister {
-    /// Janelas visíveis na mesa atual, da mais à frente para a mais atrás.
+    /// Janelas da mesa atual, da mais à frente para a mais atrás.
+    ///
+    /// "Estar na tela" não basta: durante (e logo depois) da troca de mesa as janelas das duas mesas
+    /// estão na tela ao mesmo tempo. Por isso filtramos também pela mesa a que cada janela pertence.
     /// Sem Gravação de Tela, o macOS não informa os títulos aqui (eles vêm da Acessibilidade).
-    static func windowsOnCurrentSpace() -> [WindowInfo] {
+    static func windowsOnCurrentSpace(filterBySpace: Bool = true) -> [WindowInfo] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         let ownPID = ProcessInfo.processInfo.processIdentifier
+        let allowed: Set<CGWindowID>? = filterBySpace
+            ? PrivateAPI.visibleSpaceIDs().flatMap { PrivateAPI.windowIDs(inSpaces: $0) }
+            : nil
 
         return info.compactMap { window in
+            if let allowed, let id = window[kCGWindowNumber as String] as? CGWindowID, !allowed.contains(id) { return nil }
             guard (window[kCGWindowLayer as String] as? Int) == 0,
                   let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != ownPID,
                   let id = window[kCGWindowNumber as String] as? CGWindowID,

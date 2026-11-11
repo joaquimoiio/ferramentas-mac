@@ -27,18 +27,43 @@ final class Switcher {
             guard let self, self.isActive, self.panel.isVisible else { return }
             self.panel.switcherView.needsDisplay = true
         }
+        // ⌘+Tab apertado durante a animação de troca de mesa: quando a troca termina,
+        // a lista é refeita com as janelas da mesa nova.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.spaceDidChange() }
+        }
     }
 
-    private var previewsEnabled: Bool {
-        Settings.separateWindows && Settings.showPreviews && ThumbnailStore.hasPermission
+    private var spaceObserver: NSObjectProtocol?
+
+    private func spaceDidChange() {
+        guard isActive else { return }
+        let fresh = WindowLister.items(separateWindows: Settings.separateWindows, mru: mru.pids)
+        Diagnostics.log("⌘+Tab: mesa mudou com o painel aberto → \(fresh.count) itens")
+        guard !fresh.isEmpty else { return finish() }
+        items = fresh
+        selected = min(selected, items.count - 1)
+        if previewsEnabled { thumbnails.refresh(items.compactMap(\.windowID)) }
+        if panel.isVisible { presentPanel() }
     }
+
+    /// Calculado uma vez por sessão (a checagem de permissão custa ~1,5 ms).
+    private var previewsEnabled = false
+    private var sessionStart: UInt64 = 0
 
     func begin(reverse: Bool) {
+        sessionStart = Diagnostics.now()
         if let front = NSWorkspace.shared.frontmostApplication { mru.touch(front.processIdentifier) }
         items = WindowLister.items(separateWindows: Settings.separateWindows, mru: mru.pids)
+        let listTime = Diagnostics.ms(since: sessionStart)
         guard !items.isEmpty else { return }
         isActive = true
         selected = items.count > 1 ? (reverse ? items.count - 1 : 1) : 0
+        previewsEnabled = Settings.separateWindows && Settings.showPreviews && ThumbnailStore.hasPermission
+        let spaces = PrivateAPI.visibleSpaceIDs()?.map(String.init).joined(separator: ",") ?? "?"
+        Diagnostics.log("⌘+Tab: mesa=\(spaces) itens=\(items.count) lista=\(listTime)ms total=\(Diagnostics.ms(since: sessionStart))ms apps=[\(Set(items.map { $0.app.localizedName ?? "?" }).sorted().joined(separator: ", "))]")
 
         if previewsEnabled {
             // A janela selecionada primeiro, para a prévia dela aparecer antes.
@@ -83,7 +108,11 @@ final class Switcher {
         guard isActive else { return }
         let item = items.indices.contains(selected) ? items[selected] : nil
         finish()
-        if let item { Focus.activate(item) }
+        if let item {
+            let start = Diagnostics.now()
+            Focus.activate(item)
+            Diagnostics.log("foco: \(item.app.localizedName ?? "?") em \(Diagnostics.ms(since: start))ms (sessão \(Diagnostics.ms(since: sessionStart))ms)")
+        }
     }
 
     func cancel() {
@@ -127,8 +156,10 @@ final class Switcher {
     private func presentPanel() {
         // No modo por app (só ícones) cabem mais por linha, como no ⌘+Tab do macOS.
         let maxColumns = Settings.separateWindows ? Settings.maxPerRow : 8
+        let start = Diagnostics.now()
         panel.show(items: items, selected: selected, previews: previewsEnabled,
                    wideCards: Settings.separateWindows, maxColumns: maxColumns)
+        Diagnostics.log("painel: desenhado em \(Diagnostics.ms(since: start))ms, visível \(Diagnostics.ms(since: sessionStart))ms após o ⌘+Tab")
     }
 
     private func finish() {
