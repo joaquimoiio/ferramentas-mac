@@ -1,0 +1,73 @@
+import AppKit
+import Darwin
+
+/// Funções privadas do macOS, carregadas em tempo de execução (as mesmas usadas por AltTab e yabai).
+/// Se alguma não existir numa versão futura do macOS, o MesaTab cai num caminho público equivalente.
+enum PrivateAPI {
+    private typealias SetSymbolicHotKeyEnabledFn = @convention(c) (Int32, Bool) -> Int32
+    private typealias AXGetWindowFn = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> Int32
+    private typealias SetFrontProcessFn = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32) -> Int32
+    private typealias PostEventRecordFn = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> Int32
+    private typealias GetProcessForPIDFn = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> Int32
+
+    private static let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+    private static let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+
+    private static func symbol<T>(_ names: [String], as type: T.Type) -> T? {
+        for name in names {
+            if let pointer = dlsym(rtldDefault, name) ?? skyLight.flatMap({ dlsym($0, name) }) {
+                return unsafeBitCast(pointer, to: type)
+            }
+        }
+        return nil
+    }
+
+    private static let setSymbolicHotKeyEnabled = symbol(["SLSSetSymbolicHotKeyEnabled", "CGSSetSymbolicHotKeyEnabled"], as: SetSymbolicHotKeyEnabledFn.self)
+    private static let axGetWindow = symbol(["_AXUIElementGetWindow"], as: AXGetWindowFn.self)
+    private static let setFrontProcess = symbol(["_SLPSSetFrontProcessWithOptions"], as: SetFrontProcessFn.self)
+    private static let postEventRecordTo = symbol(["SLPSPostEventRecordTo"], as: PostEventRecordFn.self)
+    private static let getProcessForPIDFn = symbol(["GetProcessForPID"], as: GetProcessForPIDFn.self)
+
+    /// Liga/desliga o ⌘+Tab e o ⌘+⇧+Tab originais do macOS (atalhos simbólicos 1 e 2).
+    static func setNativeCommandTab(enabled: Bool) {
+        guard let setSymbolicHotKeyEnabled else { return }
+        _ = setSymbolicHotKeyEnabled(1, enabled)
+        _ = setSymbolicHotKeyEnabled(2, enabled)
+    }
+
+    static func windowID(of element: AXUIElement) -> CGWindowID? {
+        guard let axGetWindow else { return nil }
+        var windowID: CGWindowID = 0
+        return axGetWindow(element, &windowID) == 0 ? windowID : nil
+    }
+
+    static func processSerialNumber(for pid: pid_t) -> ProcessSerialNumber? {
+        guard let getProcessForPIDFn else { return nil }
+        var psn = ProcessSerialNumber()
+        return getProcessForPIDFn(pid, &psn) == 0 ? psn : nil
+    }
+
+    /// Traz o processo para a frente focando uma janela específica, sem pular para outra mesa.
+    static func bringToFront(_ psn: inout ProcessSerialNumber, windowID: CGWindowID) -> Bool {
+        guard let setFrontProcess else { return false }
+        let userGenerated: UInt32 = 0x200
+        guard setFrontProcess(&psn, windowID, userGenerated) == 0 else { return false }
+        makeKeyWindow(&psn, windowID: windowID)
+        return true
+    }
+
+    private static func makeKeyWindow(_ psn: inout ProcessSerialNumber, windowID: CGWindowID) {
+        guard let postEventRecordTo else { return }
+        var bytes = [UInt8](repeating: 0, count: 0xf8)
+        bytes[0x04] = 0xf8
+        bytes[0x3a] = 0x10
+        withUnsafeBytes(of: windowID) { raw in
+            for (offset, byte) in raw.enumerated() { bytes[0x3c + offset] = byte }
+        }
+        for index in 0x20..<0x30 { bytes[index] = 0xff }
+        bytes[0x08] = 0x01
+        _ = postEventRecordTo(&psn, &bytes)
+        bytes[0x08] = 0x02
+        _ = postEventRecordTo(&psn, &bytes)
+    }
+}
