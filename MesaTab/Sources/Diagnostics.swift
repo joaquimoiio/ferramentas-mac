@@ -104,14 +104,14 @@ final class SpaceSwitchSelfTest {
     }
 
     /// Se estiver na última mesa, vai para a esquerda e volta; senão, direita e volta.
-    private static func directions() -> (CGKeyCode, CGKeyCode) {
+    static func directions() -> (CGKeyCode, CGKeyCode) {
         let left: CGKeyCode = 123, right: CGKeyCode = 124
         guard let (all, current) = mainDisplaySpaces(), let index = all.firstIndex(of: current) else { return (right, left) }
         return index == all.count - 1 ? (left, right) : (right, left)
     }
 
     /// Simula Ctrl+seta como um teclado de verdade: aperta Ctrl, aperta/solta a seta, solta Ctrl.
-    private static func press(_ key: CGKeyCode) {
+    static func press(_ key: CGKeyCode) {
         let source = CGEventSource(stateID: .hidSystemState)
         let control: CGKeyCode = 59
         let sequence: [(CGKeyCode, Bool, CGEventFlags)] = [
@@ -290,22 +290,44 @@ final class MissionControlFilm {
     nonisolated static let notification = Notification.Name("com.joaquimoiio.MesaTab.selftest.film")
     nonisolated static let output = Diagnostics.directory.appendingPathComponent("mission-control-frames.png")
 
+    var switchDeskInside = false
+    var dockState: (() -> String)?
+
     func run() {
+        let (go, back) = SpaceSwitchSelfTest.directions()
+        var log: [String] = []
         Task { @MainActor in
             guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
                   let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else { return }
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let start = Diagnostics.now()
             var frames: [(String, CGImage)] = []
-            var opened = false, closed = false
-            while Double(Diagnostics.now() - start) / 1e9 < 2.6 {
+            var opened = false, closed = false, switched = false, returned = false
+            let total = switchDeskInside ? 4.4 : 2.6
+            let escapeAt = switchDeskInside ? 3300.0 : 1500.0
+            while Double(Diagnostics.now() - start) / 1e9 < total {
                 let elapsed = Double(Diagnostics.now() - start) / 1e6
+                if switchDeskInside && !switched && elapsed > 1100 {
+                    switched = true
+                    log.append("── \(Int(elapsed)) ms trocando de mesa dentro do Mission Control")
+                    SpaceSwitchSelfTest.press(go)
+                }
+                if switchDeskInside && !returned && elapsed > 2300 {
+                    returned = true
+                    log.append("── \(Int(elapsed)) ms voltando de mesa dentro do Mission Control")
+                    SpaceSwitchSelfTest.press(back)
+                }
+                if let dockState, switchDeskInside {
+                    let mesa = PrivateAPI.visibleSpaceIDs()?.map(String.init).joined(separator: ",") ?? "?"
+                    let line = "mesa=\(mesa) \(dockState())"
+                    if log.last.map({ !$0.hasSuffix(line) }) ?? true { log.append("\(Int(elapsed)) ms \(line)") }
+                }
                 if !opened && elapsed > 150 {
                     opened = true
                     NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
                                                        configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
                 }
-                if !closed && elapsed > 1500 {
+                if !closed && elapsed > escapeAt {
                     closed = true
                     let source = CGEventSource(stateID: .hidSystemState)
                     for down in [true, false] { CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap) }
@@ -317,6 +339,7 @@ final class MissionControlFilm {
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
             Self.writeStrip(frames)
+            try? log.joined(separator: "\n").write(to: Diagnostics.directory.appendingPathComponent("mission-control-desk.txt"), atomically: true, encoding: .utf8)
         }
     }
 

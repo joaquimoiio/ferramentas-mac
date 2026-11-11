@@ -100,6 +100,21 @@ final class DockController {
     /// Ao trocar de mesa: o Dock desce na hora e, quando a animação da troca termina,
     /// sobe de novo já atualizado se o mouse ainda estiver embaixo (ou se ele fica sempre visível).
     private func spaceDidChange() {
+        // Dentro do Mission Control o Dock fica na tela: só troca o conteúdo para a mesa nova
+        // (algumas vezes, porque a lista de janelas termina de mudar durante a animação).
+        if inMissionControl {
+            Diagnostics.log("dock: mesa mudou dentro do Mission Control")
+            for delay in [0.05, 0.25, 0.6] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.inMissionControl else { return }
+                        self.show(animated: false)
+                        self.refresh()
+                    }
+                }
+            }
+            return
+        }
         let wasShown = isShown
         if wasShown { hide() }
         spaceChangeWork?.cancel()

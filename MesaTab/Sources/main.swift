@@ -92,7 +92,8 @@ if arguments.contains("--selftest-dock") {
 
 if arguments.contains("--film") {
     try? FileManager.default.removeItem(at: MissionControlFilm.output)
-    DistributedNotificationCenter.default().postNotificationName(MissionControlFilm.notification, object: nil, userInfo: nil, deliverImmediately: true)
+    let object: String? = arguments.contains("--trocar-mesa") ? "trocar-mesa" : nil
+    DistributedNotificationCenter.default().postNotificationName(MissionControlFilm.notification, object: object, userInfo: nil, deliverImmediately: true)
     for _ in 0..<100 where !FileManager.default.fileExists(atPath: MissionControlFilm.output.path) { usleep(100_000) }
     print(FileManager.default.fileExists(atPath: MissionControlFilm.output.path) ? MissionControlFilm.output.path : "Sem filme: o MesaTab está aberto?")
     exit(0)

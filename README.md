@@ -100,6 +100,7 @@ $MesaTab --selftest       # troca de mesa e volta, comparando o que cada método
 $MesaTab --selftest-tab   # dois ⌘+Tab simulados; tempos de lista, painel, prévias e foco
 $MesaTab --selftest-dock  # abre/fecha a Calculadora e abre o Mission Control (com foto da tela)
 $MesaTab --film           # filma a parte de baixo da tela quadro a quadro abrindo/fechando o Mission Control
+$MesaTab --film --trocar-mesa  # idem, trocando de mesa dentro do Mission Control (estado do Dock em mission-control-desk.txt)
 ```
 
 Os tempos de cada ⌘+Tab real ficam em `~/Library/Logs/MesaTab/perf.log` (só no seu Mac).

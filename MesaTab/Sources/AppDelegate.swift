@@ -68,8 +68,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.dockSelfTest?.run()
             }
         }
-        DistributedNotificationCenter.default().addObserver(forName: MissionControlFilm.notification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { MissionControlFilm().run() }
+        DistributedNotificationCenter.default().addObserver(forName: MissionControlFilm.notification, object: nil, queue: .main) { [weak self] note in
+            let switchDesk = note.object as? String == "trocar-mesa"
+            MainActor.assumeIsolated {
+                let film = MissionControlFilm()
+                film.switchDeskInside = switchDesk
+                film.dockState = { [weak self] in self?.dock.debugState() ?? "" }
+                film.run()
+            }
         }
         DistributedNotificationCenter.default().addObserver(forName: CommandTabSelfTest.notification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { CommandTabSelfTest.run() }
