@@ -3,6 +3,24 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard let path = ProcessInfo.processInfo.environment["FAXINA_DUMP"] else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            var out = ""
+            func walk(_ view: NSView, _ depth: Int) {
+                let text = (view as? NSTextField)?.stringValue ?? ""
+                out += String(repeating: "  ", count: depth) + "\(type(of: view)) \(view.frame) hidden=\(view.isHidden) alpha=\(view.alphaValue) \(text)\n"
+                view.subviews.forEach { walk($0, depth + 1) }
+            }
+            for window in NSApp.windows {
+                out += "WINDOW \(window.title) \(window.frame) visible=\(window.isVisible)\n"
+                if let root = window.contentView?.superview { walk(root, 0) }
+            }
+            try? out.write(toFile: path, atomically: true, encoding: .utf8)
+            NSApp.terminate(nil)
+        }
+    }
 }
 
 struct FaxinaApp: App {
@@ -13,9 +31,10 @@ struct FaxinaApp: App {
         Window("Faxina", id: "main") {
             ContentView()
                 .environmentObject(store)
-                .frame(minWidth: 860, minHeight: 540)
+                .frame(minWidth: 860, maxWidth: .infinity, minHeight: 540, maxHeight: .infinity)
         }
         .defaultSize(width: 980, height: 640)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .toolbar) {
@@ -120,6 +139,7 @@ struct ContentView: View {
                 case .exceptions: ExceptionsView()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .toolbar {
                 ToolbarItem {
                     Button { store.refresh() } label: { Label("Atualizar", systemImage: "arrow.clockwise") }
@@ -169,7 +189,7 @@ struct SectionHeader: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.title2.bold())
-                Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(text).foregroundStyle(.secondary).lineLimit(3)
             }
             Spacer()
             trailing

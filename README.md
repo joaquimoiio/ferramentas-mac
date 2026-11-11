@@ -162,5 +162,6 @@ F=Faxina/build/Faxina.app/Contents/MacOS/Faxina
 $F --list                      # todas as seções em texto
 $F --selftest <NomeDoApp> <porta>   # fecha um app sem janela e um servidor pelos mesmos caminhos dos botões
 $F --snapshot <pasta>          # desenha cada seção em PNG (fora da tela)
+FAXINA_DUMP=/tmp/ui.txt $F     # abre a janela, grava a árvore de views e fecha
 ```
 
