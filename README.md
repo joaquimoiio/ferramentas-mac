@@ -126,11 +126,11 @@ volta por 1–2 s, porque o app devolve o original ao fechar.
 ## Faxina
 
 App de janela (com ícone no Dock) para limpar o que ficou rodando à toa. Nada fecha sozinho: ele mostra, você escolhe.
-Não precisa de nenhuma permissão (a Acessibilidade é opcional, veja abaixo).
+Não precisa de nenhuma permissão.
 
 | Seção | O que mostra | Ação |
 |---|---|---|
-| Apps sem janela | Apps que você fechou no X mas continuam abertos, com a memória que ocupam | Fechar (igual a ⌘Q) um, os selecionados ou todos |
+| Apps sem janela | Apps fechados no X ou só com janelas minimizadas, com a memória que ocupam | Fechar (igual a ⌘Q) um, os selecionados ou todos |
 | Servidores em portas | Seus programas escutando numa porta (vite, `npm run dev`, python, docker…), com a pasta do projeto e há quanto tempo | Abrir no navegador, Encerrar |
 | Travados e órfãos | Apps com a roda colorida; processos zumbis; ferramentas de dev (node, python…) que ficaram rodando depois que o terminal fechou | Forçar Encerrar (com confirmação), Encerrar |
 | Memória e CPU | Quem mais gasta agora, com os ajudantes somados no app (as abas do Chrome contam como Chrome) | Sair / Encerrar |
@@ -146,10 +146,9 @@ Não precisa de nenhuma permissão (a Acessibilidade é opcional, veja abaixo).
 - Toda ação fica registrada em `~/Library/Logs/Faxina/faxina.log`.
 
 **Como ele sabe que um app está "sem janela":** nenhuma janela do app está mostrada em mesa alguma.
-As janelas "fantasma" que os apps guardam fora da tela não contam. Apps ocultos (⌘H) não entram na lista.
-Alguns apps (Electron, como o GitHub Desktop) não destroem a janela no X, só a escondem. Para o macOS, isso é
-idêntico a uma janela minimizada. Sem permissão, esses apps aparecem com a marca *pode ter janela minimizada*.
-Com a **Acessibilidade** liberada (opcional, botão *Liberar…*), o Faxina pergunta ao app e tira da lista quem só está minimizado.
+Entram tanto os apps fechados no X quanto os que só têm janelas minimizadas (marcados *janela minimizada ou escondida*;
+apps Electron, como o GitHub Desktop, escondem a janela no X em vez de fechar). As janelas "fantasma" que os apps
+guardam fora da tela não contam. Apps ocultos com ⌘H não entram.
 
 ### Compilar e instalar
 

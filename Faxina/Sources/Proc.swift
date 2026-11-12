@@ -215,30 +215,3 @@ enum PrivateAPI {
     }
 }
 
-/// Acessibilidade (opcional): única forma de saber se uma janela guardada está minimizada ou foi fechada no X.
-enum Accessibility {
-    static var isTrusted: Bool { AXIsProcessTrusted() }
-
-    /// Pede a permissão (mostra o aviso do macOS e abre os Ajustes).
-    static func request() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-    }
-
-    /// Quantas janelas minimizadas o app tem. nil = sem permissão ou o app não respondeu.
-    /// Janelas fechadas no X e guardadas pelo app não aparecem para a Acessibilidade.
-    static func minimizedWindowCount(pid: pid_t) -> Int? {
-        guard isTrusted else { return nil }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.3)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement] else { return nil }
-        return windows.filter { window in
-            var minimized: CFTypeRef?
-            return AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimized) == .success
-                && (minimized as? Bool) == true
-        }.count
-    }
-}

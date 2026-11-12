@@ -262,21 +262,7 @@ struct IdleAppsView: View {
         let apps = store.idle
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Apps sem janela",
-                          text: "Você fechou no X, mas o app continua aberto e ocupando memória. Fechar aqui é igual a ⌘Q: se tiver algo sem salvar, o próprio app pergunta.")
-            if apps.contains(where: \.maybeMinimized) && !Accessibility.isTrusted {
-                HStack {
-                    Image(systemName: "info.circle")
-                    Text("Os marcados podem estar só minimizados. Libere a Acessibilidade para o Faxina separar minimizados de fechados (opcional).")
-                        .lineLimit(2)
-                    Spacer()
-                    Button("Liberar…") { Accessibility.request() }
-                }
-                .font(.callout)
-                .padding(10)
-                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-            }
+                          text: "Apps sem nenhuma janela na tela: fechados no X ou só com janelas minimizadas, ocupando memória. Fechar aqui é igual a ⌘Q: se tiver algo sem salvar, o próprio app pergunta.")
             if apps.isEmpty {
                 EmptyState(symbol: "checkmark.circle", text: "Nenhum app aberto sem janela.")
             } else {
@@ -293,9 +279,9 @@ struct IdleAppsView: View {
                                 Text("\(Fmt.bytes(app.memory)) · aberto há \(Fmt.since(app.launchDate))")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            if app.maybeMinimized {
-                                Chip(text: "pode ter janela minimizada", color: .orange)
-                                    .help("O app guardou uma janela fora da tela: ou você fechou no X, ou ela está minimizada no Dock. Com a Acessibilidade liberada, o Faxina sabe qual dos dois.")
+                            if app.hasStoredWindow {
+                                Chip(text: "janela minimizada ou escondida", color: .secondary)
+                                    .help("Nenhuma janela na tela: a que existe está minimizada no Dock ou foi fechada no X e o app guardou.")
                             }
                             Spacer()
                             PendingOr(pid: app.pid, name: app.name) {

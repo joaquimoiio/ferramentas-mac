@@ -10,8 +10,8 @@ struct IdleApp: Identifiable {
     let path: String
     let launchDate: Date?
     let memory: UInt64
-    /// Tem janela guardada fora da tela que pode ser minimizada (sem Acessibilidade não dá para ter certeza).
-    let maybeMinimized: Bool
+    /// Não tem janela na tela, mas tem uma minimizada ou escondida (fechada no X e guardada pelo app).
+    let hasStoredWindow: Bool
 }
 
 struct Server: Identifiable {
@@ -172,19 +172,12 @@ enum Analyzer {
             guard !windows.visible.contains(pid), !app.isHidden,
                   app.bundleIdentifier != "com.apple.finder",
                   !Safety.ownBundles.contains(app.bundleIdentifier ?? "") else { return nil }
-            // Janela guardada fora da tela: minimizada (fica fora da lista) ou fechada no X (entra).
-            var maybeMinimized = false
-            if windows.stored.contains(pid) {
-                switch Accessibility.minimizedWindowCount(pid: pid) {
-                case .some(let count) where count > 0: return nil
-                case .some: break
-                case .none: maybeMinimized = true
-                }
-            }
+            // Janela guardada fora da tela (minimizada ou fechada no X mas mantida pelo app): também entra.
+            let hasStoredWindow = windows.stored.contains(pid)
             let path = app.bundleURL?.path ?? ""
             return IdleApp(pid: pid, name: app.localizedName ?? (path as NSString).lastPathComponent,
                            bundleID: app.bundleIdentifier, path: path, launchDate: app.launchDate ?? startByPID[app.processIdentifier],
-                           memory: memoryByApp[path] ?? Proc.usage(of: pid)?.memory ?? 0, maybeMinimized: maybeMinimized)
+                           memory: memoryByApp[path] ?? Proc.usage(of: pid)?.memory ?? 0, hasStoredWindow: hasStoredWindow)
         }.sorted { $0.memory > $1.memory }
 
         // Servidores escutando em portas.
