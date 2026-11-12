@@ -126,7 +126,7 @@ volta por 1–2 s, porque o app devolve o original ao fechar.
 ## Faxina
 
 App de janela (com ícone no Dock) para limpar o que ficou rodando à toa. Nada fecha sozinho: ele mostra, você escolhe.
-Não precisa de nenhuma permissão.
+Não precisa de nenhuma permissão (a Acessibilidade é opcional, veja abaixo).
 
 | Seção | O que mostra | Ação |
 |---|---|---|
@@ -145,8 +145,11 @@ Não precisa de nenhuma permissão.
 - Itens de inicialização globais e do sistema só aparecem para consulta.
 - Toda ação fica registrada em `~/Library/Logs/Faxina/faxina.log`.
 
-**Como ele sabe que um app está "sem janela":** conta só as janelas que pertencem a alguma mesa, inclusive as minimizadas.
+**Como ele sabe que um app está "sem janela":** nenhuma janela do app está mostrada em mesa alguma.
 As janelas "fantasma" que os apps guardam fora da tela não contam. Apps ocultos (⌘H) não entram na lista.
+Alguns apps (Electron, como o GitHub Desktop) não destroem a janela no X, só a escondem. Para o macOS, isso é
+idêntico a uma janela minimizada. Sem permissão, esses apps aparecem com a marca *pode ter janela minimizada*.
+Com a **Acessibilidade** liberada (opcional, botão *Liberar…*), o Faxina pergunta ao app e tira da lista quem só está minimizado.
 
 ### Compilar e instalar
 

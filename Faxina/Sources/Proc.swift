@@ -186,9 +186,12 @@ enum PrivateAPI {
     private static let copyManagedDisplaySpaces = symbol(["SLSCopyManagedDisplaySpaces", "CGSCopyManagedDisplaySpaces"], as: CopyManagedDisplaySpacesFn.self)
     private static let copyWindowsWithOptionsAndTags = symbol(["SLSCopyWindowsWithOptionsAndTags", "CGSCopyWindowsWithOptionsAndTags"], as: CopyWindowsWithOptionsAndTagsFn.self)
 
-    /// Janelas que pertencem a alguma mesa, de qualquer monitor, incluindo as minimizadas (opção 0x7).
-    /// Janelas "fantasmas" que o app guarda fora da tela (ícone de arrastar, rascunhos) não pertencem a mesa nenhuma.
-    static func windowsInAnySpace() -> Set<CGWindowID>? {
+    /// Janelas que pertencem a alguma mesa, de qualquer monitor.
+    /// - opção 0x2: só as que estão mostradas na mesa (visíveis, mesmo que em outra mesa);
+    /// - opção 0x7: também as minimizadas e as que o app "fechou" mas guardou (Electron, como o GitHub Desktop,
+    ///   esconde a janela no X em vez de fechar). Para o servidor de janelas essas duas são idênticas (testado).
+    /// Janelas "fantasmas" (ícone de arrastar, barras de 33 px) não pertencem a mesa nenhuma.
+    static func windowsInAnySpace(options: UInt32) -> Set<CGWindowID>? {
         guard let connection, let copyManagedDisplaySpaces, let copyWindowsWithOptionsAndTags,
               let displays = copyManagedDisplaySpaces(connection)?.takeRetainedValue() as? [NSDictionary] else { return nil }
         let spaces = displays.flatMap { (($0["Spaces"] as? [NSDictionary]) ?? []).compactMap { $0["id64"] as? UInt64 } }
@@ -196,7 +199,7 @@ enum PrivateAPI {
         var setTags: UInt64 = 0
         var clearTags: UInt64 = 0
         let list = spaces.map { NSNumber(value: $0) } as CFArray
-        guard let result = copyWindowsWithOptionsAndTags(connection, 0, list, 0x7, &setTags, &clearTags)?
+        guard let result = copyWindowsWithOptionsAndTags(connection, 0, list, options, &setTags, &clearTags)?
             .takeRetainedValue() as? [NSNumber] else { return nil }
         return Set(result.map { CGWindowID($0.uint32Value) })
     }
@@ -209,5 +212,33 @@ enum PrivateAPI {
         var psn = ProcessSerialNumber()
         guard getProcessForPID(pid, &psn) == 0 else { return nil }
         return isAppUnresponsive(connection, &psn)
+    }
+}
+
+/// Acessibilidade (opcional): única forma de saber se uma janela guardada está minimizada ou foi fechada no X.
+enum Accessibility {
+    static var isTrusted: Bool { AXIsProcessTrusted() }
+
+    /// Pede a permissão (mostra o aviso do macOS e abre os Ajustes).
+    static func request() {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    /// Quantas janelas minimizadas o app tem. nil = sem permissão ou o app não respondeu.
+    /// Janelas fechadas no X e guardadas pelo app não aparecem para a Acessibilidade.
+    static func minimizedWindowCount(pid: pid_t) -> Int? {
+        guard isTrusted else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.3)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement] else { return nil }
+        return windows.filter { window in
+            var minimized: CFTypeRef?
+            return AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimized) == .success
+                && (minimized as? Bool) == true
+        }.count
     }
 }

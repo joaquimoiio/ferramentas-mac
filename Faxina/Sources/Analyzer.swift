@@ -10,6 +10,8 @@ struct IdleApp: Identifiable {
     let path: String
     let launchDate: Date?
     let memory: UInt64
+    /// Tem janela guardada fora da tela que pode ser minimizada (sem Acessibilidade não dá para ter certeza).
+    let maybeMinimized: Bool
 }
 
 struct Server: Identifiable {
@@ -161,18 +163,28 @@ enum Analyzer {
 
         // Apps abertos sem nenhuma janela.
         let startByPID = Dictionary(processes.compactMap { p in p.start.map { (p.pid, $0) } }, uniquingKeysWith: { a, _ in a })
-        let withWindows = pidsWithWindows()
+        let windows = pidsWithWindows()
         let apps = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != Proc.myPID
         }
         snapshot.idle = apps.compactMap { app in
-            guard !withWindows.contains(app.processIdentifier), !app.isHidden,
+            let pid = app.processIdentifier
+            guard !windows.visible.contains(pid), !app.isHidden,
                   app.bundleIdentifier != "com.apple.finder",
                   !Safety.ownBundles.contains(app.bundleIdentifier ?? "") else { return nil }
+            // Janela guardada fora da tela: minimizada (fica fora da lista) ou fechada no X (entra).
+            var maybeMinimized = false
+            if windows.stored.contains(pid) {
+                switch Accessibility.minimizedWindowCount(pid: pid) {
+                case .some(let count) where count > 0: return nil
+                case .some: break
+                case .none: maybeMinimized = true
+                }
+            }
             let path = app.bundleURL?.path ?? ""
-            return IdleApp(pid: app.processIdentifier, name: app.localizedName ?? (path as NSString).lastPathComponent,
+            return IdleApp(pid: pid, name: app.localizedName ?? (path as NSString).lastPathComponent,
                            bundleID: app.bundleIdentifier, path: path, launchDate: app.launchDate ?? startByPID[app.processIdentifier],
-                           memory: memoryByApp[path] ?? Proc.usage(of: app.processIdentifier)?.memory ?? 0)
+                           memory: memoryByApp[path] ?? Proc.usage(of: pid)?.memory ?? 0, maybeMinimized: maybeMinimized)
         }.sorted { $0.memory > $1.memory }
 
         // Servidores escutando em portas.
@@ -224,24 +236,30 @@ enum Analyzer {
         return name ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
-    /// Apps com pelo menos uma janela de verdade (em qualquer mesa; minimizada também conta).
-    /// Se o macOS não informar as mesas, vale só o que está na tela (menos preciso, mas seguro).
-    static func pidsWithWindows() -> Set<pid_t> {
-        let inSpaces = PrivateAPI.windowsInAnySpace()
-        let options: CGWindowListOption = inSpaces == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
-        guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
-        var result = Set<pid_t>()
+    /// Apps com janela de verdade: `visible` = mostrada em alguma mesa; `stored` = guardada fora da tela
+    /// (minimizada ou fechada no X mas mantida pelo app). Sem a informação das mesas, vale só o que está na tela.
+    static func pidsWithWindows() -> (visible: Set<pid_t>, stored: Set<pid_t>) {
+        let shown = PrivateAPI.windowsInAnySpace(options: 0x2)
+        let all = PrivateAPI.windowsInAnySpace(options: 0x7)
+        let options: CGWindowListOption = shown == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
+        guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return ([], []) }
+        var visible = Set<pid_t>()
+        var stored = Set<pid_t>()
         for window in info {
-            if let inSpaces, let id = window[kCGWindowNumber as String] as? CGWindowID, !inSpaces.contains(id) { continue }
             guard (window[kCGWindowLayer as String] as? Int) == 0,
+                  let id = window[kCGWindowNumber as String] as? CGWindowID,
                   let pid = window[kCGWindowOwnerPID as String] as? pid_t,
                   let boundsDict = window[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: boundsDict),
                   bounds.width >= 60, bounds.height >= 40 else { continue }
             if let alpha = window[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
-            result.insert(pid)
+            if let shown {
+                if shown.contains(id) { visible.insert(pid) } else if all?.contains(id) == true { stored.insert(pid) }
+            } else {
+                visible.insert(pid)
+            }
         }
-        return result
+        return (visible, stored)
     }
 
     // MARK: Servidores

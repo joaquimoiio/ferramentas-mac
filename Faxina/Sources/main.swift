@@ -13,7 +13,7 @@ func printList() {
     print("Faxina — análise em \(Int(s.duration * 1000)) ms · memória \(Fmt.bytes(s.memoryUsed)) de \(Fmt.bytes(s.memoryTotal))")
     print("\n== Apps sem janela ==")
     for app in s.idle where !hidden(app.bundleID, app.path, app.name) {
-        print("  \(app.name) [\(app.pid)] \(Fmt.bytes(app.memory)) · aberto há \(Fmt.since(app.launchDate))")
+        print("  \(app.name) [\(app.pid)] \(Fmt.bytes(app.memory)) · aberto há \(Fmt.since(app.launchDate))\(app.maybeMinimized ? " · pode ter janela minimizada" : "")")
     }
     print("\n== Servidores em portas ==")
     for server in s.servers {
