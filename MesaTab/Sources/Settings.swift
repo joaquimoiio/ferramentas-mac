@@ -13,6 +13,7 @@ enum Settings {
             "dockAutohide": NativeDock.originalAutohide,
             "dockShowPinned": true,
             "dockIconSize": NativeDock.suggestedIconSize,
+            "rapooAltGr": true,
         ])
         // Na primeira vez, os apps fixos vêm do Dock do macOS.
         if defaults.array(forKey: "dockPinned") == nil {
@@ -66,5 +67,13 @@ enum Settings {
     static var dockPinned: [String] {
         get { defaults.stringArray(forKey: "dockPinned") ?? [] }
         set { defaults.set(newValue, forKey: "dockPinned") }
+    }
+
+    // MARK: - Teclado
+
+    /// Tecla ⌘ direita do teclado Rapoo funciona como AltGr (Option direito) enquanto o MesaTab está aberto.
+    static var rapooAltGr: Bool {
+        get { defaults.bool(forKey: "rapooAltGr") }
+        set { defaults.set(newValue, forKey: "rapooAltGr") }
     }
 }

@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var retryTimer: Timer?
     private var signalSources: [DispatchSourceSignal] = []
     private let dock = DockController()
+    private let altGr = RapooAltGr()
     private var isLoggingOut = false
 
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var previewsItem = menuItem("Mostrar prévia das janelas", #selector(togglePreviews))
     private lazy var screenRecordingItem = menuItem("Liberar Gravação de Tela para as prévias…", #selector(requestScreenRecording))
     private lazy var loginItem = menuItem("Abrir ao iniciar o Mac", #selector(toggleLaunchAtLogin))
+    private lazy var altGrItem = menuItem("⌘ direito do Rapoo como AltGr (? e /)", #selector(toggleAltGr))
     private lazy var perRowItem: NSMenuItem = {
         let item = NSMenuItem(title: "Janelas por linha", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
@@ -53,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupSignalHandlers()
         enableLaunchAtLoginOnFirstRun()
         startDockIfEnabled()
+        if Settings.rapooAltGr { altGr.start() }
         startWhenAllowed()
         // `MesaTab --selftest` pede ao app aberto (que tem Acessibilidade) para rodar o autoteste.
         DistributedNotificationCenter.default().addObserver(forName: Diagnostics.selfTestNotification, object: nil, queue: .main) { [weak self] _ in
@@ -93,6 +96,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Ao sair pelo menu, o Dock do macOS volta. No logout/desligar fica como está,
         // para não piscar o Dock do macOS no próximo login.
         if !isLoggingOut { NativeDock.restore() }
+        // Ao sair, o ⌘ direito do Rapoo volta a ser ⌘ (no logout tanto faz: o próximo login liga de novo).
+        if !isLoggingOut { altGr.stop(waitUntilDone: true) }
+    }
+
+    // MARK: - Teclado Rapoo
+
+    @objc private func toggleAltGr() {
+        Settings.rapooAltGr.toggle()
+        if Settings.rapooAltGr { altGr.start() } else { altGr.stop() }
+        refreshMenu()
     }
 
     // MARK: - Dock da mesa
@@ -306,6 +319,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(dockPinnedItem)
         menu.addItem(dockSizeItem)
         menu.addItem(.separator())
+        menu.addItem(altGrItem)
+        menu.addItem(.separator())
         menu.addItem(loginItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Sair do MesaTab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -337,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for option in perRowItem.submenu?.items ?? [] {
             option.state = option.tag == Settings.maxPerRow ? .on : .off
         }
+        altGrItem.state = altGr.isRunning ? .on : .off
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 

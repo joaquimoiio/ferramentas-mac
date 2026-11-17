@@ -83,9 +83,25 @@ mínimo e longe do Dock da mesa: no Mission Control sobra só uma tirinha no can
 nele de propósito (é de lá que vêm os badges). Desligar o Dock da mesa ou sair do MesaTab devolve tudo
 exatamente como estava; os valores originais também ficam em `~/Library/Application Support/MesaTab/`.
 
+### Teclado Rapoo: ⌘ direito como AltGr
+
+No teclado Rapoo E9050L (USB `24ae:1008`) a tecla *Alt Gr / cmd* manda Command direito, então ⌘dir+W fechava
+a janela em vez de dar `?`. Enquanto o MesaTab está aberto, essa tecla vira Option direito (o AltGr do ABNT:
+⌘dir+W = `?`, ⌘dir+Q = `/`). A troca é do próprio macOS (`hidutil`), vale só para esse teclado e é reaplicada
+quando o receptor USB reconecta. Sair do MesaTab ou desmarcar *⌘ direito do Rapoo como AltGr* no menu devolve
+o ⌘. Para conferir (aparece `HIDKeyboardModifierMappingDst` quando está ligada):
+
+```bash
+hidutil property --matching '{"VendorID":0x24ae,"ProductID":0x1008}' --get UserKeyMapping
+```
+
+Antes isso era um LaunchAgent separado (`com.joaquim.rapoo-altgr-option`), que parava quando o macOS o desligava
+em *Itens de Início → Permitir em segundo plano*.
+
 ### Se o ⌘+Tab ou o Dock pararem de funcionar
 
-O MesaTab desliga o ⌘+Tab original e esconde o Dock do macOS enquanto está aberto, e devolve os dois ao sair.
+O MesaTab desliga o ⌘+Tab original e esconde o Dock do macOS enquanto está aberto, e devolve os dois ao sair
+(o `--restore` também devolve o ⌘ direito do Rapoo).
 Se ele fechar de forma inesperada, abra de novo, ou restaure os originais com:
 
 ```bash

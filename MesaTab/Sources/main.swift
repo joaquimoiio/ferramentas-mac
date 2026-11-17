@@ -2,7 +2,7 @@ import AppKit
 
 // Utilitários de linha de comando (úteis para depurar):
 //   MesaTab --list     lista as janelas da mesa atual (--list --apps agrupa por app)
-//   MesaTab --restore  devolve o ⌘+Tab original do macOS (caso o MesaTab tenha fechado de forma inesperada)
+//   MesaTab --restore  devolve o ⌘+Tab, o Dock e o ⌘ direito do Rapoo originais (caso o MesaTab tenha fechado de forma inesperada)
 let arguments = CommandLine.arguments
 
 if arguments.contains("--list") {
@@ -17,7 +17,8 @@ if arguments.contains("--list") {
 if arguments.contains("--restore") {
     PrivateAPI.setNativeCommandTab(enabled: true)
     NativeDock.restore()
-    print("⌘+Tab e Dock originais do macOS restaurados.")
+    RapooKeyboard.set(false)
+    print("⌘+Tab, Dock e ⌘ direito do Rapoo originais do macOS restaurados.")
     exit(0)
 }
 
