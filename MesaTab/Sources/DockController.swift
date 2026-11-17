@@ -238,11 +238,11 @@ final class DockController {
     private func trackMouse() {
         guard let screen else { return }
         let mouse = NSEvent.mouseLocation
+        let atBottomEdge = mouse.y <= screen.frame.minY + 1 && mouse.x >= screen.frame.minX && mouse.x <= screen.frame.maxX
         if !isShown {
-            if mouse.y <= screen.frame.minY + 1 && mouse.x >= screen.frame.minX && mouse.x <= screen.frame.maxX {
-                show()
-            }
-        } else if inMissionControl || debugHold || panel.frame.insetBy(dx: -12, dy: -12).contains(mouse) {
+            if atBottomEdge { show() }
+        } else if inMissionControl || debugHold || atBottomEdge || panel.frame.insetBy(dx: -12, dy: -12).contains(mouse) {
+            // Na borda de baixo (mesmo fora da barra) conta como "dentro": senão ela some e volta sem parar.
             lastInside = Date()
         } else if Date().timeIntervalSince(lastInside) > 0.4 {
             hide()
