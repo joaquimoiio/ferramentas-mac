@@ -122,6 +122,10 @@ $MesaTab --film --trocar-mesa  # idem, trocando de mesa dentro do Mission Contro
 
 Os tempos de cada ⌘+Tab real ficam em `~/Library/Logs/MesaTab/perf.log` (só no seu Mac).
 
+**Dock da mesa preso numa mesa só:** às vezes o macOS prende a barra (que é de todas as mesas) a uma mesa,
+e ela some das outras. Cada vez que a barra vai aparecer, o MesaTab confere se ela está na mesa da frente;
+se não estiver, cria uma barra nova e registra no `perf.log` (linha `dock: barra presa nas mesas …`).
+
 **Por que a mesa é detectada pelo servidor de janelas e não pelo "que está na tela":** durante a animação
 da troca de mesa — e às vezes até segundos depois — o macOS informa janelas da mesa vizinha como "na tela".
 O MesaTab pergunta a qual mesa cada janela pertence (mesmo método do AltTab e do yabai).

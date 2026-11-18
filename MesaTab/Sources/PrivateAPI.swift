@@ -37,6 +37,15 @@ enum PrivateAPI {
     private static let connection: Int32? = symbol(["SLSMainConnectionID", "CGSMainConnectionID"], as: MainConnectionIDFn.self).map { $0() }
     private static let copyManagedDisplaySpaces = symbol(["SLSCopyManagedDisplaySpaces", "CGSCopyManagedDisplaySpaces"], as: CopyManagedDisplaySpacesFn.self)
     private static let copyWindowsWithOptionsAndTags = symbol(["SLSCopyWindowsWithOptionsAndTags", "CGSCopyWindowsWithOptionsAndTags"], as: CopyWindowsWithOptionsAndTagsFn.self)
+    private typealias CopySpacesForWindowsFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private static let copySpacesForWindows = symbol(["SLSCopySpacesForWindows", "CGSCopySpacesForWindows"], as: CopySpacesForWindowsFn.self)
+
+    /// Mesas em que o servidor de janelas diz que a janela está (nil se não der para saber).
+    static func spaceIDs(ofWindow windowID: CGWindowID) -> [UInt64]? {
+        guard let connection, let copySpacesForWindows, windowID != 0 else { return nil }
+        let windows = [NSNumber(value: windowID)] as CFArray
+        return (copySpacesForWindows(connection, 0x7, windows)?.takeRetainedValue() as? [NSNumber])?.map(\.uint64Value)
+    }
 
     /// Mesas por monitor, como o macOS descreve ("Current Space", "Spaces"…).
     static func managedDisplaySpaces() -> [NSDictionary]? {

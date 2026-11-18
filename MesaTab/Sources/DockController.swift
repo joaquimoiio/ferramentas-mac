@@ -3,8 +3,8 @@ import AppKit
 /// Liga tudo do Dock da mesa: atualização, ocultar automaticamente, cliques e menu.
 @MainActor
 final class DockController {
-    private let panel = DockPanel()
-    private let tooltip = DockTooltip()
+    private var panel = DockPanel()
+    private var tooltip = DockTooltip()
     private var status = DockStatusSnapshot()
     private var statusInFlight = false
     private let statusQueue = DispatchQueue(label: "MesaTab.DockStatus", qos: .utility)
@@ -22,6 +22,10 @@ final class DockController {
     private var screen: NSScreen? { NSScreen.screens.first }
 
     init() {
+        wirePanel()
+    }
+
+    private func wirePanel() {
         panel.dockView.onClick = { [weak self] entry in self?.open(entry) }
         panel.dockView.onRightClick = { [weak self] entry, event in self?.showMenu(for: entry, event: event) }
         panel.dockView.onHover = { [weak self] entry, rect in
@@ -108,6 +112,7 @@ final class DockController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     MainActor.assumeIsolated {
                         guard let self, self.inMissionControl else { return }
+                        if self.isShown { self.ensurePanelOnAllSpaces(); self.panel.alphaValue = 1 }
                         self.show(animated: false)
                         self.refresh()
                     }
@@ -180,12 +185,43 @@ final class DockController {
         "janela=\(panel.windowNumber) nível=\(panel.level.rawValue) naTela=\(panel.isVisible) alpha=\(panel.alphaValue) frame=\(NSStringFromRect(panel.frame))"
     }
 
+    // MARK: - Mesas
+
+    /// A barra é de todas as mesas (`canJoinAllSpaces`), mas o macOS às vezes a prende a uma mesa só
+    /// (visto em 18/11/2026: ficou só na mesa 1 e sumiu da mesa 2). Se a mesa da frente não está entre as
+    /// mesas da barra, joga a barra fora e cria outra, que nasce de novo em todas as mesas.
+    private func ensurePanelOnAllSpaces() {
+        guard let visible = PrivateAPI.visibleSpaceIDs(), let stuck = stuckSpaces(of: panel, visible: visible) else { return }
+        Diagnostics.log("dock: barra presa nas mesas \(stuck) (na frente: \(visible)); recriando")
+        tooltip.close()
+        panel.close()
+        panel = DockPanel()
+        tooltip = DockTooltip()
+        wirePanel()
+        lastSignature = ""
+        refresh(force: true)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        if let still = stuckSpaces(of: panel, visible: visible) {
+            Diagnostics.log("dock: barra nova também presa em \(still)")
+        }
+    }
+
+    /// Mesas da janela, se nenhuma delas está na frente (nil = está tudo certo ou não deu para saber).
+    private func stuckSpaces(of window: NSWindow, visible: [UInt64]) -> [UInt64]? {
+        guard window.windowNumber > 0,
+              let spaces = PrivateAPI.spaceIDs(ofWindow: CGWindowID(window.windowNumber)), !spaces.isEmpty,
+              Set(spaces).isDisjoint(with: visible) else { return nil }
+        return spaces
+    }
+
     // MARK: - Mostrar / esconder
 
     private func show(animated: Bool = true) {
         guard !isShown else { return }
         isShown = true
         lastInside = Date()
+        ensurePanelOnAllSpaces()
         refresh(force: true)
         pollStatus()
         statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
