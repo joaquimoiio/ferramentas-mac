@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import ServiceManagement
 
 @MainActor
@@ -209,10 +210,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Se o "Secure Input" está ligado agora (campo de senha em foco, Terminal com Entrada Segura...).
+    private var secureInputActive = false
+
     private func enforceCommandTab(reason: String) {
         guard let keyTap else { return }
         if keyTap.ensureEnabled() {
             Diagnostics.log("vigia: captura de teclado estava desligada pelo macOS → religada (\(reason))")
+        }
+        // Com o Secure Input ligado, o macOS não entrega as teclas à nossa captura: o ⌘+Tab
+        // ficaria morto. Enquanto isso durar, o ⌘+Tab do macOS volta; quando acabar, sai de novo.
+        let secure = IsSecureEventInputEnabled()
+        if secure != secureInputActive {
+            secureInputActive = secure
+            let owner = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+            if secure {
+                switcher.cancel()
+                PrivateAPI.setNativeCommandTab(enabled: true)
+                Diagnostics.log("vigia: Secure Input ligado (app na frente: \(owner)) → ⌘+Tab do macOS devolvido")
+            } else {
+                Diagnostics.log("vigia: Secure Input desligado → ⌘+Tab do MesaTab de volta")
+            }
+        }
+        if secure {
+            if PrivateAPI.isNativeCommandTabEnabled() == false { PrivateAPI.setNativeCommandTab(enabled: true) }
+            return
         }
         if PrivateAPI.isNativeCommandTabEnabled() == true {
             PrivateAPI.setNativeCommandTab(enabled: false)
